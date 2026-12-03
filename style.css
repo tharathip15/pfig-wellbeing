@@ -2997,6 +2997,7 @@ body.auth-pending .app-container {
   align-items: center;
 }
 
+.tracker-metric-group,
 .tracker-range-group {
   display: flex;
   min-width: 0;
@@ -3013,32 +3014,22 @@ body.auth-pending .app-container {
   background: transparent;
   border: none;
   color: var(--text-muted);
+  min-height: 36px;
   font-size: 0.76rem;
   font-weight: 600;
   padding: 0.38rem 0.7rem;
   border-radius: 7px;
   cursor: pointer;
-  transition: all 0.2s ease;
   font-family: inherit;
 }
+
+.tracker-pill:hover:not(.active) { background: var(--bg-item-hover); }
+.tracker-pill:focus-visible { outline: 2px solid var(--primary-light); outline-offset: 2px; }
 
 .tracker-pill.active {
   background: var(--bg-modal);
   color: var(--primary-light);
   box-shadow: var(--shadow-sm);
-}
-
-.tracker-trend-select {
-  min-height: 36px;
-  min-width: 0;
-  max-width: 100%;
-  padding: 0.35rem 0.45rem;
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  background: var(--bg-modal);
-  color: var(--text-main);
-  font: inherit;
-  font-size: 0.82rem;
 }
 
 .tracker-chart-svg-wrap {
@@ -3481,21 +3472,9 @@ body.dark-theme {
   .personal-insight-card { padding: 0.9rem; border-radius: 12px; }
   .tracker-trend-card { margin-bottom: 0.9rem !important; }
   .tracker-trend-header { gap: 0.6rem; margin-bottom: 0.6rem; }
-  .tracker-trend-controls { width: 100%; display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); align-items: stretch; gap: 0.4rem; }
-  .tracker-pill { min-height: 34px; }
-  .tracker-range-group {
-    display: grid !important;
-    grid-template-columns: repeat(3, 1fr) !important;
-    width: 100% !important;
-    overflow-x: visible !important;
-  }
-  .tracker-range-group .tracker-pill {
-    width: 100% !important;
-    text-align: center !important;
-    padding: 0.38rem 0.2rem !important;
-    min-width: 0 !important;
-    font-size: 0.75rem !important;
-  }
+  .tracker-trend-controls { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.4rem; }
+  .tracker-metric-group, .tracker-range-group { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tracker-trend-controls .tracker-pill { min-width: 0; min-height: 40px; padding-inline: 0.2rem; overflow-wrap: anywhere; }
   .tracker-chart-svg-wrap { padding: 0.4rem; }
 
   .tracker-badges-grid { grid-template-columns: 1fr; gap: 0.5rem; }

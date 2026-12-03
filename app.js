@@ -3516,7 +3516,7 @@ window.setTrendMetric = function(metricKey) {
   if (!Object.hasOwn(trendMetricConfigs, metricKey)) return;
   currentTrendMetric = metricKey;
   if (currentProfileEmpId) showPersonalProfile(currentProfileEmpId);
-  document.getElementById('tracker-trend-metric')?.focus?.({ preventScroll: true });
+  document.getElementById(`tracker-metric-${metricKey}`)?.focus?.({ preventScroll: true });
 };
 
 window.setTrendRange = function(rangeKey) {
@@ -3995,9 +3995,9 @@ function showPersonalProfile(empId, selectedGender = null) {
             </h4>
           </div>
           <div class="tracker-trend-controls">
-            <select id="tracker-trend-metric" class="tracker-trend-select" aria-label="มุมมองกราฟ" onchange="setTrendMetric(this.value)">
-              ${Object.entries(trendMetricConfigs).map(([key, metric]) => `<option value="${key}" ${currentTrendMetric === key ? 'selected' : ''}>${metric.label}</option>`).join('')}
-            </select>
+            <div class="tracker-metric-group" role="group" aria-label="ตัวชี้วัดในกราฟ">
+              ${Object.entries(trendMetricConfigs).map(([key, metric]) => `<button type="button" id="tracker-metric-${key}" class="tracker-pill ${currentTrendMetric === key ? 'active' : ''}" aria-pressed="${currentTrendMetric === key}" onclick="setTrendMetric('${key}')">${metric.label}</button>`).join('')}
+            </div>
             <div class="tracker-range-group" role="group" aria-label="ช่วงเวลา">
               ${Object.entries({ all: 'ทั้งหมด', '90d': '90 วัน', '30d': '30 วัน' }).map(([key, label]) => `<button type="button" id="tracker-range-${key}" class="tracker-pill ${currentTrendRange === key ? 'active' : ''}" aria-pressed="${currentTrendRange === key}" onclick="setTrendRange('${key}')">${label}</button>`).join('')}
             </div>

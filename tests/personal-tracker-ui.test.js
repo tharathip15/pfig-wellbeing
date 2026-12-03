@@ -191,11 +191,15 @@ test("showPersonalProfile renders converted m1..m4 history timeline, trend chart
   // Interactive SVG Trend Chart
   assert.match(profileHtml, /tracker-trend-card/);
   assert.match(profileHtml, /<svg/);
-  assert.match(profileHtml, /<option value="weight" selected>น้ำหนัก<\/option>/);
-  assert.doesNotMatch(profileHtml, /<option value="overview"|class="tracker-overview/);
+  assert.match(profileHtml, /id="tracker-metric-weight"[^>]+aria-pressed="true"/);
+  assert.equal((profileHtml.match(/id="tracker-metric-/g) || []).length, 6);
+  assert.doesNotMatch(profileHtml, /tracker-metric-overview|tracker-trend-select|class="tracker-overview/);
   assert.match(profileHtml, /aria-label="กราฟแนวโน้ม น้ำหนัก \(kg\)"/);
   app.window.setTrendMetric("fat");
-  assert.match(app.elementsById.get("personal-profile-display").innerHTML, /aria-label="กราฟแนวโน้ม ไขมัน \(%\)"/);
+  const updatedProfileHtml = app.elementsById.get("personal-profile-display").innerHTML;
+  assert.match(updatedProfileHtml, /id="tracker-metric-fat"[^>]+aria-pressed="true"/);
+  assert.match(updatedProfileHtml, /id="tracker-metric-weight"[^>]+aria-pressed="false"/);
+  assert.match(updatedProfileHtml, /aria-label="กราฟแนวโน้ม ไขมัน \(%\)"/);
 
   // Personal Goals section
   assert.match(profileHtml, /tracker-goals-card/);
