@@ -792,14 +792,19 @@ function updateThemeButtonIcon() {
 
 
 // Handling Column Sorts
-function handleSort(field) {
-  if (currentSortField === field) {
+function handleSort(field, order) {
+  if (order) {
+    currentSortField = field;
+    currentSortOrder = order;
+  } else if (currentSortField === field) {
     currentSortOrder = currentSortOrder === 'asc' ? 'desc' : 'asc';
   } else {
     currentSortField = field;
     currentSortOrder = field === 'name' ? 'asc' : 'desc'; // Default desc for numeric changes (higher loss is top)
   }
   
+  currentPage = 1;
+  document.getElementById('admin-sort').value = currentSortField + ':' + currentSortOrder;
   // Update header indicator classes
   document.querySelectorAll('th.sortable').forEach(th => {
     th.classList.remove('sort-asc', 'sort-desc');
@@ -1238,7 +1243,29 @@ function renderDepartmentStats() {
 }
 
 // Render Table Rows with Pagination
+function setAdminPanel(panelId) {
+  document.querySelectorAll('.admin-switch button').forEach(button => {
+    const id = button.getAttribute('aria-controls');
+    const selected = id === panelId;
+    button.classList.toggle('active', selected);
+    button.setAttribute('aria-pressed', String(selected));
+    document.getElementById(id).hidden = !selected;
+  });
+}
+
+function resetAdminFilters() {
+  const search = document.getElementById('search-box');
+  search.value = currentSearchQuery = '';
+  elements.filterDept.value = currentFilterDept = '';
+  document.getElementById('filter-activity').value = currentFilterActivity = 'all';
+  currentPage = 1;
+  updateUI();
+  search.focus();
+}
+
 function renderTable(filteredEmployees) {
+  document.getElementById('admin-count').textContent = `${filteredEmployees.length} จาก ${employees.length} คน`;
+  document.getElementById('admin-clear').hidden = !employees.length;
   elements.tableBody.innerHTML = '';
   if (filteredEmployees.length === 0) {
     elements.emptyState.style.display = 'flex';
@@ -1274,7 +1301,6 @@ function renderTable(filteredEmployees) {
         <div class="td-avatar" title="${emp.name}">${initials}</div>
         <div>
           <div class="td-name td-name-link" onclick="openEmployeeTrackerAsAdmin('${emp.id}')" title="เปิดสมุดบันทึกสุขภาพของ ${emp.name}">${emp.name}</div>
-          <div class="td-subtitle">ส่วนสูง ${emp.height} ซม.</div>
         </div>
       </div>
     `;
@@ -1296,12 +1322,11 @@ function renderTable(filteredEmployees) {
       const l = summary.latestLog;
       const b = summary.baselineLog;
       const bmiText = l.bmi ? `BMI ${l.bmi}` : '-';
-      const ageText = l.bodyage ? `อายุร่างกาย: ${l.bodyage} ปี` : '';
       const dateText = l.date ? l.date : 'ล่าสุด';
       const hasMultiple = summary.totalLogs > 1 && b && b.weight;
       tdLatest.innerHTML = `
         <div><strong>${l.weight} kg</strong> <span style="font-size:0.8rem; color:var(--text-muted);">(${bmiText})</span></div>
-        <div class="td-subtitle">${hasMultiple ? `เริ่มต้น (ฐาน): ${b.weight} kg • ` : 'ค่าเริ่มต้น (ฐาน) • '}${dateText}</div>
+        <div class="td-subtitle">${dateText}${hasMultiple ? ` · จาก ${b.weight} kg` : ''}</div>
       `;
     } else {
       tdLatest.innerHTML = `<span style="color:var(--text-muted); font-size:0.85rem; font-style:italic;">ยังไม่มีข้อมูล</span>`;
@@ -1331,10 +1356,9 @@ function renderTable(filteredEmployees) {
     const tdHistory = document.createElement('td');
     const logCount = summary.totalLogs;
     const streak = summary.streakCount;
-    const streakHtml = streak > 1 ? `<span class="badge-streak" title="เช็คอินต่อเนื่อง">🔥 ${streak} วีค</span>` : '';
+    const streakHtml = streak > 1 ? `<div class="td-subtitle">ต่อเนื่อง ${streak} สัปดาห์</div>` : '';
     tdHistory.innerHTML = `
-      <div>${logCount} บันทึก ${streakHtml}</div>
-      <div class="td-subtitle">${logCount > 0 ? 'ความต่อเนื่อง' : 'ยังไม่เคยบันทึก'}</div>
+      <div>${logCount} บันทึก</div>${streakHtml}
     `;
     tr.appendChild(tdHistory);
 
@@ -1595,14 +1619,11 @@ function handleCSVImport(event) {
   reader.onload = e => parseCSV(e.target.result);
   reader.readAsText(file, 'UTF-8');
   if (elements.csvFileInput) elements.csvFileInput.value = '';
-  const adminCsv = document.getElementById('csv-file-input-admin');
-  if (adminCsv) adminCsv.value = '';
 }
 
 window.exportCSV = exportCSV;
 window.downloadTemplateCSV = downloadTemplateCSV;
 window.handleCSVImport = handleCSVImport;
-window.handleAdminCsvUpload = handleCSVImport;
 
 async function parseCSV(text) {
   const lines = text.replace(/^\ufeff/, '').split(/\r\n|\n/);
@@ -1899,6 +1920,7 @@ function switchToAdminView() {
   currentView = 'admin';
   elements.personalView.style.display = 'none';
   elements.adminView.style.display = 'block';
+  setAdminPanel('admin-directory');
   
   // Restore Admin actions in header
   elements.btnToggleView.textContent = 'สมุดบันทึกส่วนตัว';

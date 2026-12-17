@@ -47,108 +47,75 @@
         <button class="btn btn-secondary" id="btn-toggle-view" style="display: none;">
           แผงควบคุมผู้ดูแล
         </button>
-        <div class="btn btn-secondary file-upload-btn" id="header-import-csv" style="display: none;">
-          <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
-          นำเข้า CSV
-          <input type="file" id="csv-file-input" accept=".csv">
-        </div>
-        <button class="btn btn-secondary" id="btn-export-csv" style="display: none;">
-          <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-          ส่งออก CSV
-        </button>
-        <button class="btn btn-secondary" id="btn-download-template" title="ดาวน์โหลดตัวอย่างไฟล์ Excel/CSV" style="display: none;">
-          <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-          ตัวอย่าง CSV
-        </button>
-        <button class="btn btn-primary" id="btn-add-employee" style="display: none;">
-          <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
-          เพิ่มพนักงาน
-        </button>
       </div>
     </header>
 
-    <!-- Admin View Wrapper -->
     <main id="admin-view" style="display: none;">
-      <!-- Admin Top Bar / Action Toolbar -->
-      <div class="admin-top-bar">
-        <div class="admin-top-info">
-          <h2 class="admin-view-title">ภาพรวมสุขภาพพนักงาน</h2>
+      <div class="health-dashboard-heading admin-top-bar">
+        <div class="health-profile">
+          <div>
+            <h2>จัดการสุขภาพพนักงาน</h2>
+            <p class="health-profile-meta">ผู้ดูแลระบบ · PFIG My Health</p>
+          </div>
         </div>
         <div class="admin-top-actions">
-          <button class="btn btn-primary" id="btn-add-employee-admin" onclick="openModal('add')">
-            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
-            เพิ่มพนักงาน
-          </button>
-          <div class="btn btn-secondary file-upload-btn" id="admin-import-csv-btn">
+          <div class="btn btn-secondary file-upload-btn" id="header-import-csv" style="display: none;">
             <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
             นำเข้า CSV
-            <input type="file" id="csv-file-input-admin" accept=".csv" onchange="handleAdminCsvUpload(event)">
+            <input type="file" aria-label="นำเข้า CSV" id="csv-file-input" accept=".csv">
           </div>
-          <button class="btn btn-secondary" onclick="exportCSV()">
+          <button class="btn btn-secondary" id="btn-export-csv" style="display: none;">
             <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
             ส่งออก CSV
           </button>
-          <button class="btn btn-secondary" onclick="downloadTemplateCSV()" title="ดาวน์โหลดตัวอย่างไฟล์ Excel/CSV">
+          <button class="btn btn-secondary" id="btn-download-template" title="ดาวน์โหลดตัวอย่างไฟล์ Excel/CSV" style="display: none;">
             <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
             ตัวอย่าง CSV
+          </button>
+          <button class="btn btn-primary" id="btn-add-employee" style="display: none;">
+            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+            เพิ่มพนักงาน
           </button>
         </div>
       </div>
 
-      <!-- Dashboard Grid Widgets -->
-      <div class="dashboard-grid">
-        <!-- Total Employees -->
-        <div class="widget-card widget-total">
-          <div class="widget-header">
-            <span class="widget-title">พนักงานในระบบทั้งหมด</span>
-            <div class="widget-icon">👥</div>
-          </div>
-          <div class="widget-value" id="stat-total-employees">0</div>
-          <div class="widget-subtext" id="stat-total-subtext">บันทึกข้อมูลแล้ว 0 คน (0%)</div>
+      <dl class="health-snapshot-grid admin-summary">
+        <div class="health-snapshot-item">
+          <dt><span class="health-metric-dot" style="background:var(--primary)"></span>พนักงานทั้งหมด</dt>
+          <dd class="health-snapshot-value" id="stat-total-employees">-</dd>
+          <dd class="health-snapshot-delta" id="stat-total-subtext"></dd>
         </div>
+        <div class="health-snapshot-item">
+          <dt><span class="health-metric-dot" style="background:var(--accent)"></span>บันทึกสุขภาพ</dt>
+          <dd class="health-snapshot-value" id="stat-total-logs">-</dd>
+          <dd class="health-snapshot-delta" id="stat-logs-subtext"></dd>
+        </div>
+        <div class="health-snapshot-item">
+          <dt><span class="health-metric-dot" style="background:var(--secondary)"></span>น้ำหนักเฉลี่ย</dt>
+          <dd class="health-snapshot-value" id="stat-avg-weight-loss">-</dd>
+          <dd class="health-snapshot-delta" id="stat-weight-trend"></dd>
+        </div>
+        <div class="health-snapshot-item">
+          <dt><span class="health-metric-dot" style="background:var(--warning)"></span>BMI 18.5 - 22.9</dt>
+          <dd class="health-snapshot-value" id="stat-avg-bmi-loss">-</dd>
+          <dd class="health-snapshot-delta" id="stat-bmi-trend"></dd>
+        </div>
+      </dl>
 
-        <!-- Total Activity Logs -->
-        <div class="widget-card widget-bodyage">
-          <div class="widget-header">
-            <span class="widget-title" id="stat-max-title">การบันทึกข้อมูลสุขภาพ</span>
-            <div class="widget-icon" id="stat-max-icon">📝</div>
-          </div>
-          <div class="widget-value" id="stat-total-logs">0 ครั้ง</div>
-          <div class="widget-subtext" id="stat-logs-subtext">เฉลี่ย 0 บันทึก / คน</div>
-        </div>
-
-        <!-- Avg Weight -->
-        <div class="widget-card widget-weight">
-          <div class="widget-header">
-            <span class="widget-title">น้ำหนักเฉลี่ยพนักงาน</span>
-            <div class="widget-icon">⚖️</div>
-          </div>
-          <div class="widget-value" id="stat-avg-weight-loss">0.0 kg</div>
-          <div class="widget-subtext" id="stat-weight-trend">
-            <span class="widget-trend-down">0.0 kg</span> เทียบจากเริ่มต้น
-          </div>
-        </div>
-
-        <!-- Healthy BMI Range -->
-        <div class="widget-card widget-bmi">
-          <div class="widget-header">
-            <span class="widget-title">เกณฑ์สมส่วน (BMI 18.5 - 22.9)</span>
-            <div class="widget-icon">🎯</div>
-          </div>
-          <div class="widget-value" id="stat-avg-bmi-loss">0% (0 คน)</div>
-          <div class="widget-subtext" id="stat-bmi-trend">
-            <span class="widget-trend-down">BMI เฉลี่ย: 0.0</span>
-          </div>
-        </div>
+      <div class="admin-switch" role="group" aria-label="มุมมองผู้ดูแล">
+        <button class="tracker-pill active" aria-pressed="true" aria-controls="admin-directory" onclick="setAdminPanel('admin-directory')">พนักงาน</button>
+        <button class="tracker-pill" aria-pressed="false" aria-controls="admin-insights" onclick="setAdminPanel('admin-insights')">ภาพรวมองค์กร</button>
       </div>
+
+      <section id="admin-insights" hidden>
 
       <!-- Company Health Monitor & Visual Analytics Section -->
       <div class="admin-analytics-grid">
         <!-- Card 1: Company Trend Monitor (Timeline Graph) -->
-        <div class="section-card analytics-card-trend">
-          <div class="section-header">
+        <div class="health-dashboard-section analytics-card-trend">
+          <div class="health-section-heading">
             <div>
-              <h3 class="section-title">แนวโน้มน้ำหนักเฉลี่ย</h3>
+              <h3>แนวโน้มน้ำหนักเฉลี่ย</h3>
             </div>
           </div>
           <div id="admin-trend-chart-container" class="admin-chart-wrapper">
@@ -157,10 +124,10 @@
         </div>
 
         <!-- Card 2: BMI Distribution Breakdown -->
-        <div class="section-card analytics-card-bmi">
-          <div class="section-header">
+        <div class="health-dashboard-section analytics-card-bmi">
+          <div class="health-section-heading">
             <div>
-              <h3 class="section-title">สัดส่วนตามช่วง BMI</h3>
+              <h3>สัดส่วนตามช่วง BMI</h3>
             </div>
           </div>
           <div id="admin-bmi-distribution-container" class="admin-bmi-breakdown-wrapper">
@@ -170,10 +137,10 @@
       </div>
 
       <!-- Department Summary Card -->
-      <div class="section-card" style="margin-bottom: 1.5rem;">
-        <div class="section-header">
+      <div class="admin-departments">
+        <div class="health-section-heading">
           <div>
-            <h3 class="section-title">สรุปตามแผนก</h3>
+            <h3>สรุปตามแผนก</h3>
           </div>
         </div>
         <div id="admin-department-grid" class="department-stat-grid">
@@ -181,41 +148,45 @@
         </div>
       </div>
 
-      <!-- Employee Directory & Quick Action Hub -->
-      <div class="section-card employee-directory-card">
-        <div class="section-header" style="flex-wrap: wrap; gap: 0.75rem;">
-          <div>
-            <h3 class="section-title">ทะเบียนพนักงาน</h3>
-          </div>
-        </div>
+      </section>
 
-        <!-- Filtering & Action Controls Bar -->
-        <div class="control-panel" style="margin-bottom: 1rem; border-top: none; padding-top: 0;">
-          <div class="search-filters" style="display: flex; gap: 0.75rem; flex-wrap: wrap; width: 100%;">
-            <div class="search-input-wrapper" style="flex: 2; min-width: 220px;">
+      <section id="admin-directory">
+        <div class="health-section-heading">
+          <h3>ทะเบียนพนักงาน</h3>
+          <span id="admin-count" aria-live="polite"></span>
+        </div>
+        <div class="admin-filters">
+            <div class="search-input-wrapper">
               <svg class="search-icon" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-              <input type="text" id="search-box" placeholder="ค้นหาชื่อพนักงาน หรือแผนก...">
+              <input type="search" aria-label="ค้นหาชื่อหรือแผนก" id="search-box" placeholder="ค้นหาชื่อพนักงาน หรือแผนก...">
             </div>
             
-            <select class="select-filter" id="filter-department" style="flex: 1; min-width: 150px;">
+            <select class="select-filter" id="filter-department" aria-label="แผนก">
               <option value="">ทุกแผนก</option>
             </select>
 
-            <select class="select-filter" id="filter-activity" style="flex: 1; min-width: 160px;">
-              <option value="all">สถานะ: พนักงานทั้งหมด</option>
+            <select class="select-filter" id="filter-activity" aria-label="สถานะการบันทึก">
+              <option value="all">ทุกสถานะ</option>
               <option value="has-logs">บันทึกข้อมูลแล้ว</option>
               <option value="no-logs">ยังไม่มีบันทึกข้อมูล</option>
               <option value="normal-bmi">เกณฑ์สมส่วน (BMI 18.5 - 22.9)</option>
             </select>
 
-            <select class="select-filter" id="select-page-size" style="width: auto;">
-              <option value="10">10 คน / หน้า</option>
-              <option value="25" selected>25 คน / หน้า</option>
+            <select class="select-filter" id="select-page-size" aria-label="จำนวนต่อหน้า">
+              <option value="10" selected>10 คน / หน้า</option>
+              <option value="25">25 คน / หน้า</option>
               <option value="50">50 คน / หน้า</option>
               <option value="100">100 คน / หน้า</option>
               <option value="all">แสดงทั้งหมด</option>
             </select>
-          </div>
+            <select id="admin-sort" class="select-filter" aria-label="เรียงลำดับ" onchange="handleSort(...this.value.split(':'))">
+              <option value="name:asc">ชื่อ ก-ฮ</option>
+              <option value="name:desc">ชื่อ ฮ-ก</option>
+              <option value="weightDiff:asc">น้ำหนักเปลี่ยน น้อยไปมาก</option>
+              <option value="weightDiff:desc">น้ำหนักเปลี่ยน มากไปน้อย</option>
+              <option value="bodyageDiff:asc">อายุร่างกายเปลี่ยน น้อยไปมาก</option>
+              <option value="bodyageDiff:desc">อายุร่างกายเปลี่ยน มากไปน้อย</option>
+            </select>
         </div>
 
         <!-- Main Employee Table Container -->
@@ -223,12 +194,12 @@
           <table class="admin-modern-table">
             <thead>
               <tr>
-                <th class="sortable" id="sort-name">พนักงาน</th>
+                <th class="sortable" id="sort-name"><button>พนักงาน</button></th>
                 <th>อายุ / สูง</th>
                 <th>แผนก</th>
                 <th>บันทึกล่าสุด</th>
-                <th class="sortable" id="sort-w-diff">พัฒนาการ</th>
-                <th class="sortable" id="sort-age-diff">ประวัติ</th>
+                <th class="sortable" id="sort-w-diff"><button>เทียบครั้งแรก</button></th>
+                <th class="sortable" id="sort-age-diff"><button title="เรียงตามการเปลี่ยนแปลงอายุร่างกาย">ประวัติ</button></th>
                 <th style="text-align: right;">การจัดการ</th>
               </tr>
             </thead>
@@ -239,9 +210,8 @@
           
           <!-- Empty DB Warning State -->
           <div class="empty-state" id="table-empty-state" style="display: none;">
-            <div class="empty-state-icon">📋</div>
             <div class="empty-state-title">ไม่พบข้อมูลพนักงาน</div>
-            <div class="empty-state-desc">ยังไม่มีข้อมูลในระบบ ลองเพิ่มข้อมูลพนักงานใหม่ หรือกดปุ่ม "นำเข้า CSV" เพื่ออัปโหลดไฟล์เริ่มต้นใช้งาน</div>
+            <button id="admin-clear" class="btn btn-secondary" onclick="resetAdminFilters()">ล้างตัวกรอง</button>
           </div>
         </div>
 
@@ -254,7 +224,7 @@
             <!-- Buttons added by app.js -->
           </div>
         </div>
-      </div>
+      </section>
     </main>
 
     <!-- Personal View Wrapper -->
