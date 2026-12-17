@@ -105,9 +105,11 @@ function loadAppWithTracker() {
   return sandbox;
 }
 
-test("index.html includes health-tracker.js and new check-in, goal, onboarding, and celebration modals without duplicate IDs", () => {
+test("index.html keeps the tracker forms and no longer includes awards or rankings", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   assert.match(html, /<script src="health-tracker\.js"><\/script>/);
+  assert.match(html, /<title>PFIG My Health/);
+  assert.doesNotMatch(html, /presentation-overlay|btn-presentation-mode|leaderboard|celebration-modal|PFIG WELL BEING/i);
 
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
   const duplicates = ids.filter((id, index) => ids.indexOf(id) !== index);
@@ -129,13 +131,12 @@ test("index.html includes health-tracker.js and new check-in, goal, onboarding, 
     "goal-target-fat",
     "goal-target-muscle",
     "goal-target-bodyage",
-    "celebration-modal",
   ]) {
     assert.equal(ids.includes(requiredId), true, `Missing #${requiredId} in index.html`);
   }
 });
 
-test("showPersonalProfile renders converted m1..m4 history timeline, trend chart, personal goals, badges, and community pulse", () => {
+test("personal dashboard keeps the six latest values, individual trends, goals and legacy logs without competition", () => {
   const app = loadAppWithTracker();
 
   const employeeFixture = {
@@ -162,16 +163,6 @@ test("showPersonalProfile renders converted m1..m4 history timeline, trend chart
     `
       employees = [${JSON.stringify(employeeFixture)}];
       wellbeingSession = { identity: { oid: "11111111-1111-4111-8111-111111111111", name: "Somchai Fit", canEdit: false } };
-      wellbeingCommunityPulse = {
-        totalTrackedEmployees: 18,
-        activeThisMonth: 12,
-        activeThisWeek: 7,
-        totalLogsCompanyWide: 64,
-        totalUnlockedBadges: 42,
-        consistencyLeaders: [
-          { id: "emp-fun-1", name: "Somchai Fit", department: "Sales", streakCount: 4, totalLogs: 4, unlockedBadges: 6 }
-        ]
-      };
       showPersonalProfile("emp-fun-1");
     `,
     app
@@ -183,10 +174,12 @@ test("showPersonalProfile renders converted m1..m4 history timeline, trend chart
   assert.match(profileHtml, /openCheckinModal\(\)/);
   assert.match(profileHtml, /openGoalModal\(\)/);
 
-  // Streak & Badges section
-  assert.match(profileHtml, /tracker-badges-grid/);
-  assert.match(profileHtml, /ก้าวแรกเพื่อตัวเอง/);
-  assert.match(profileHtml, /โกงอายุสำเร็จ/);
+  assert.equal((profileHtml.match(/class="health-snapshot-item"/g) || []).length, 6);
+  assert.match(profileHtml, /class="health-snapshot-value">72 <small>kg<\/small>/);
+  assert.match(profileHtml, /-2 kg จากครั้งก่อน/);
+  assert.match(profileHtml, /บันทึกจากกิจกรรมเดิม/);
+  assert.ok(profileHtml.indexOf('id="health-snapshot-title"') < profileHtml.indexOf('id="health-trend-title"'));
+  assert.ok(profileHtml.indexOf('id="health-trend-title"') < profileHtml.indexOf('id="health-history-title"'));
 
   // Interactive SVG Trend Chart
   assert.match(profileHtml, /tracker-trend-card/);
@@ -205,9 +198,7 @@ test("showPersonalProfile renders converted m1..m4 history timeline, trend chart
   assert.match(profileHtml, /tracker-goals-card/);
   assert.match(profileHtml, /เป้าหมายน้ำหนัก/);
 
-  // Community Pulse section
-  assert.match(profileHtml, /tracker-community-card/);
-  assert.match(profileHtml, /บอร์ดชุมชนคนรักสุขภาพ/);
+  assert.doesNotMatch(profileHtml, /tracker-community-card|tracker-badges-grid|personal-rank-inline/);
 
   // Timeline History with converted m1..m4 entries
   assert.match(profileHtml, /tracker-timeline-list/);

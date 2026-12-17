@@ -1,7 +1,6 @@
 // State Management
 let employees = [];
 let currentFilterDept = '';
-let currentFilterProgress = 'all';
 let currentFilterActivity = 'all';
 let currentSearchQuery = '';
 let currentSortField = 'name';
@@ -10,8 +9,6 @@ let currentPage = 1;
 let pageSize = 10; // 'all' means show all
 let wellbeingSession = null;
 let wellbeingDataMode = 'personal';
-let wellbeingPersonalHealthRanking = null;
-let wellbeingCommunityPulse = null;
 let wellbeingRequiresOnboarding = false;
 let wellbeingUnlinkedCandidates = [];
 let currentTrendMetric = 'weight';
@@ -33,16 +30,9 @@ function getHealthTracker() {
 // Form state variables
 let modalMode = 'add'; // 'add' or 'edit'
 
-// Presentation state variables
-let soundEnabled = true;
-let currentPresentationStage = 0; // 0 = Intro, 1 = 3rd, 2 = 2nd, 3 = 1st, 4 = Podium
-let presentationWinners = []; // Will hold top 3 winners
-let cardRevealed = false; // Whether the current slide card is revealed
-
 // Personal Lookup and Microsoft authorization state
 let currentView = 'personal'; // 'admin' or 'personal'
-let currentWinningCriteria = 'health_score'; // Default winning criteria
-let currentEvaluationRound = 'm4'; // 'm3' or 'm4'
+let currentEvaluationRound = 'm4'; // Legacy-record fallback for admin summaries
 
 // DOM Elements
 const elements = {
@@ -53,26 +43,10 @@ const elements = {
   weightTrend: document.getElementById('stat-weight-trend'),
   avgBmiLoss: document.getElementById('stat-avg-bmi-loss'),
   bmiTrend: document.getElementById('stat-bmi-trend'),
-  maxBodyageLoss: document.getElementById('stat-max-bodyage-loss'),
-  maxBodyageWinner: document.getElementById('stat-max-bodyage-winner'),
   
-  // Leaderboard & Summary
-  leaderboardContainer: document.getElementById('leaderboard-container'),
-  leaderboardRoundSubtitle: document.getElementById('leaderboard-round-subtitle'),
-  summaryRoundNote: document.getElementById('summary-round-note'),
-  summaryBodyagePercent: document.getElementById('summary-bodyage-percent'),
-  summaryWeightPercent: document.getElementById('summary-weight-percent'),
-  summaryBmiPercent: document.getElementById('summary-bmi-percent'),
-  barBodyage: document.getElementById('bar-bodyage'),
-  barWeight: document.getElementById('bar-weight'),
-  barBmi: document.getElementById('bar-bmi'),
-
   // Filters & Controls
   searchBox: document.getElementById('search-box'),
   filterDept: document.getElementById('filter-department'),
-  selectEvalRound: document.getElementById('select-eval-round'),
-  filterProgress: document.getElementById('filter-progress'),
-  filterCriteria: document.getElementById('filter-criteria'),
   pageSizeSelect: document.getElementById('select-page-size'),
   btnExportCsv: document.getElementById('btn-export-csv'),
   btnDownloadTemplate: document.getElementById('btn-download-template'),
@@ -120,21 +94,6 @@ const elements = {
   formM4Fat: document.getElementById('form-m4-fat'),
   // Toast container
   toastWrapper: document.getElementById('toast-wrapper'),
-
-  // Presentation Mode selectors
-  btnPresentationMode: document.getElementById('btn-presentation-mode'),
-  presentationOverlay: document.getElementById('presentation-overlay'),
-  presBtnExit: document.getElementById('pres-btn-exit'),
-  presBtnSound: document.getElementById('pres-btn-sound'),
-  presBtnStart: document.getElementById('pres-btn-start'),
-  presBtnNext: document.getElementById('pres-btn-next'),
-  presBtnBack: document.getElementById('pres-btn-back'),
-  presBtnRevealAction: document.getElementById('pres-btn-reveal-action'),
-  presRevealCard: document.getElementById('pres-reveal-card'),
-  presRevealCardBack: document.getElementById('pres-reveal-card-back'),
-  presRevealRankTitle: document.getElementById('pres-reveal-rank-title'),
-  presRevealPrizeTitle: document.getElementById('pres-reveal-prize-title'),
-  presIndicators: document.getElementById('pres-indicators'),
 
   // Personal View and PIN Modal selectors
   btnToggleView: document.getElementById('btn-toggle-view'),
@@ -188,7 +147,7 @@ async function wellbeingApiRequest(path, options = {}) {
     }
   });
   const result = await response.json().catch(() => ({}));
-  if (!response.ok || !result.ok) throw new Error(result.error || 'Unable to connect to PFIG Wellbeing');
+  if (!response.ok || !result.ok) throw new Error(result.error || 'Unable to connect to PFIG My Health');
   return result;
 }
 
@@ -310,7 +269,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   
   // Check if DB is empty and show welcome toast
   if (employees.length === 0 && wellbeingSession?.identity?.canEdit) {
-    showToast('ยินดีต้อนรับสู่ระบบ PFIG Well Being! เริ่มบันทึกข้อมูลพนักงานใหม่ได้ทันที', 'info', 5000);
+    showToast('ยินดีต้อนรับสู่ PFIG My Health! เริ่มบันทึกข้อมูลพนักงานใหม่ได้ทันที', 'info', 5000);
   }
 });
 
@@ -321,8 +280,6 @@ async function loadData() {
     const data = Array.isArray(result.employees) ? result.employees : [];
     const tracker = getHealthTracker();
     wellbeingDataMode = result.mode || 'personal';
-    wellbeingPersonalHealthRanking = result.personalHealthRanking || null;
-    wellbeingCommunityPulse = result.communityPulse || null;
     wellbeingRequiresOnboarding = Boolean(result.requiresOnboarding || result.requiresIdentityLink);
     wellbeingUnlinkedCandidates = Array.isArray(result.unlinkedCandidates) ? result.unlinkedCandidates : [];
     employees = data.map(item => {
@@ -345,9 +302,6 @@ async function loadData() {
       currentEvaluationRound = 'm3';
     } else {
       currentEvaluationRound = 'm4';
-    }
-    if (elements.selectEvalRound) {
-      elements.selectEvalRound.value = currentEvaluationRound;
     }
 
     if (wellbeingRequiresOnboarding && !wellbeingSession?.identity?.canEdit) {
@@ -509,10 +463,6 @@ function getEmployeeHealthSummary(emp) {
   
 
 // Helper: Calculate 3D Health Score (Combined Weight, Muscle, Fat Progress)
-function calculateHealthScore(emp, round = currentEvaluationRound) {
-  return PfigHealthScore.calculateHealthScore(emp, round);
-}
-
 // Setup Event Listeners
 function setupEventListeners() {
   // Add Employee Button
@@ -577,22 +527,6 @@ function setupEventListeners() {
     updateUI();
   });
 
-  // Evaluation Round Filter
-  if (elements.selectEvalRound) {
-    elements.selectEvalRound.addEventListener('change', (e) => {
-      currentEvaluationRound = e.target.value;
-      currentPage = 1;
-      updateUI();
-    });
-  }
-
-  // Progress Status Filter
-  elements.filterProgress.addEventListener('change', (e) => {
-    currentFilterProgress = e.target.value;
-    currentPage = 1;
-    updateUI();
-  });
-
   // Activity Status Filter
   const filterActivity = document.getElementById('filter-activity');
   if (filterActivity) {
@@ -628,23 +562,6 @@ function setupEventListeners() {
   document.getElementById('sort-name').addEventListener('click', () => handleSort('name'));
   document.getElementById('sort-w-diff').addEventListener('click', () => handleSort('weightDiff'));
   document.getElementById('sort-age-diff').addEventListener('click', () => handleSort('bodyageDiff'));
-
-  // Winning Criteria selector
-  if (elements.filterCriteria) {
-    elements.filterCriteria.addEventListener('change', (e) => {
-      currentWinningCriteria = e.target.value;
-      updateUI();
-    });
-  }
-
-  // Presentation Mode event listeners
-  elements.btnPresentationMode.addEventListener('click', startPresentation);
-  elements.presBtnExit.addEventListener('click', exitPresentation);
-  elements.presBtnSound.addEventListener('click', togglePresentationSound);
-  elements.presBtnStart.addEventListener('click', () => goPresentationStage(1));
-  elements.presBtnNext.addEventListener('click', handlePresentationNext);
-  elements.presBtnBack.addEventListener('click', handlePresentationBack);
-  elements.presBtnRevealAction.addEventListener('click', revealAwardCard);
 
   // Photo input event listeners
   const setupPhotoInput = (inputId, previewId, hiddenInputId) => {
@@ -916,16 +833,6 @@ function getFilteredAndSortedEmployees() {
       return bmi && bmi >= 18.5 && bmi <= 22.9;
     });
   }
-  if (currentFilterProgress === 'has-records') {
-    list = list.filter(emp => getComparison(emp, currentEvaluationRound).hasProgress);
-  } else if (currentFilterProgress === 'missing-records') {
-    list = list.filter(emp => !getComparison(emp, currentEvaluationRound).hasProgress);
-  } else if (currentFilterProgress === 'bodyage-reduced') {
-    list = list.filter(emp => {
-      const comp = getComparison(emp, currentEvaluationRound);
-      return comp.hasProgress && comp.bodyageDiff < 0;
-    });
-  }
   list.sort((a, b) => {
     let valA, valB;
     if (currentSortField === 'name') {
@@ -967,10 +874,6 @@ function updateUI() {
 
   // Render Table
   renderTable(filtered);
-  
-  // Render Leaderboard & Progress bars (for legacy compatibility)
-  renderLeaderboard();
-  renderProgressBars();
 }
 
 // Dynamically populate department dropdown based on available departments in DB
@@ -1016,13 +919,6 @@ function calculateWidgets() {
   let totalBodyageSum = 0;
   let totalBodyageCount = 0;
 
-  let totalWeightLoss = 0;
-  let totalBmiLoss = 0;
-  let weightLossCount = 0;
-  let bmiLossCount = 0;
-  let maxAgeLoss = 0;
-  let maxAgeWinner = null;
-
   employees.forEach(emp => {
     const summary = getEmployeeHealthSummary(emp);
     if (summary.totalLogs > 0) {
@@ -1048,21 +944,6 @@ function calculateWidgets() {
       }
     }
 
-    // Legacy comparison support
-    const comp = getComparison(emp, currentEvaluationRound);
-    if (comp.hasProgress) {
-      totalWeightLoss += comp.weightDiff;
-      totalBmiLoss += comp.bmiDiff;
-      weightLossCount++;
-      bmiLossCount++;
-      if (emp.department !== 'Executive') {
-        const reduction = -comp.bodyageDiff;
-        if (reduction > maxAgeLoss) {
-          maxAgeLoss = reduction;
-          maxAgeWinner = emp;
-        }
-      }
-    }
   });
 
   const totalSubtextEl = document.getElementById('stat-total-subtext');
@@ -1103,15 +984,6 @@ function calculateWidgets() {
     elements.bmiTrend.innerHTML = '<span class="widget-trend-down">BMI เฉลี่ย: 0.0</span>';
   }
 
-  // Update legacy hidden card values for compatibility
-  let topValue = '0';
-  let topWinnerName = 'ไม่มีข้อมูลการบันทึก';
-  if (maxAgeLoss > 0 && maxAgeWinner) {
-    topValue = `${maxAgeLoss} ปี`;
-    topWinnerName = `${maxAgeWinner.name} (${maxAgeWinner.department})`;
-  }
-  if (elements.maxBodyageLoss) elements.maxBodyageLoss.textContent = topValue;
-  if (elements.maxBodyageWinner) elements.maxBodyageWinner.textContent = topWinnerName;
 }
 
 // Render Company Health Trend SVG Monitor
@@ -1525,391 +1397,6 @@ function renderPaginationControls(totalPages) {
   elements.paginationButtons.appendChild(nextBtn);
 }
 
-function getWinningCriteriaMeta(criteria = currentWinningCriteria) {
-  const meta = {
-    health_score: {
-      titleText: '5 อันดับแรก ผู้ที่ได้คะแนนสุขภาพรวมสูงสุด',
-      criteriaLabel: 'คะแนนสุขภาพรวม',
-      emptyMsg: 'ยังไม่มีข้อมูลบันทึกความคืบหน้าของพนักงานในระบบขณะนี้',
-      presentationErrorMsg: 'กรุณาสุ่มข้อมูลพนักงาน หรือบันทึกความคืบหน้าของพนักงานสำเร็จอย่างน้อย 3 คนก่อนประกาศผล'
-    },
-    bodyage: {
-      titleText: '5 อันดับแรก ผู้ที่ลดอายุร่างกายได้มากที่สุด',
-      criteriaLabel: 'ลดอายุร่างกาย',
-      emptyMsg: 'ยังไม่มีข้อมูลพนักงานที่ลดอายุร่างกายได้ในระบบขณะนี้',
-      presentationErrorMsg: 'กรุณาสุ่มข้อมูลพนักงาน หรือบันทึกความคืบหน้าให้มีผู้ลดอายุร่างกายสำเร็จอย่างน้อย 3 คนก่อนประกาศผล'
-    },
-    weight: {
-      titleText: '5 อันดับแรก ผู้ที่ลดน้ำหนักตัวได้มากที่สุด',
-      criteriaLabel: 'ลดน้ำหนักตัว',
-      emptyMsg: 'ยังไม่มีข้อมูลพนักงานที่ลดน้ำหนักตัวได้ในระบบขณะนี้',
-      presentationErrorMsg: 'กรุณาสุ่มข้อมูลพนักงาน หรือบันทึกความคืบหน้าให้มีผู้ลดน้ำหนักสำเร็จอย่างน้อย 3 คนก่อนประกาศผล'
-    },
-    bmi_closest: {
-      titleText: '5 อันดับแรก ผู้ที่ค่า BMI มาตรฐานดีที่สุด (ใกล้เป้า 21)',
-      criteriaLabel: 'BMI ใกล้เป้า 21',
-      emptyMsg: 'ยังไม่มีข้อมูลบันทึกความคืบหน้าของพนักงานในระบบขณะนี้',
-      presentationErrorMsg: 'กรุณาสุ่มข้อมูลพนักงาน หรือบันทึกความคืบหน้าของพนักงานสำเร็จอย่างน้อย 3 คนก่อนประกาศผล'
-    }
-  };
-
-  return meta[criteria] || meta.health_score;
-}
-
-function getRankBadgeClass(rank) {
-  if (rank === 1) return 'rank-1';
-  if (rank === 2) return 'rank-2';
-  if (rank === 3) return 'rank-3';
-  return 'rank-other';
-}
-
-function getRankBadgeIcon(rank) {
-  if (rank === 1) return '🥇';
-  if (rank === 2) return '🥈';
-  if (rank === 3) return '🥉';
-  return String(rank);
-}
-
-function formatChangeText(label, diff, unit = '', decimals = 1) {
-  const value = Number(diff);
-  if (!Number.isFinite(value)) return `${label} -`;
-  if (value === 0) return `${label} คงที่`;
-
-  const direction = value > 0 ? 'เพิ่ม' : 'ลด';
-  return `${label} ${direction} ${Math.abs(value).toFixed(decimals)}${unit}`;
-}
-
-function formatFromToText(startVal, endVal, unit = '', decimals = 1) {
-  const start = Number(startVal);
-  const end = Number(endVal);
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return '';
-
-  const unitText = unit ? ` ${unit}` : '';
-  return ` (${start.toFixed(decimals)}→${end.toFixed(decimals)}${unitText})`;
-}
-
-function getDashboardLeaderboardReason(criteria, emp, scoreData = null, round = currentEvaluationRound) {
-  const comp = getComparison(emp, round);
-
-  if (criteria === 'health_score') {
-    const score = scoreData || calculateHealthScore(emp, round);
-    return [
-      `BMI ${score.weightScore.toFixed(1)}/20 (${formatChangeText('BMI', comp.bmiDiff, '', 2)})`,
-      `กล้ามเนื้อ ${score.muscleScore.toFixed(1)}/40 (${formatChangeText('กล้ามเนื้อ', comp.muscleDiff, '%', 1)})`,
-      `ไขมัน ${score.fatScore.toFixed(1)}/40 (${formatChangeText('ไขมัน', comp.fatDiff, '%', 1)})`
-    ].join(' • ');
-  }
-
-  if (criteria === 'bodyage') {
-    return `${formatChangeText('อายุร่างกาย', comp.bodyageDiff, ' ปี', 0)}${formatFromToText(comp.m1Bodyage, comp.latestBodyage, 'ปี', 0)}`;
-  }
-
-  if (criteria === 'weight') {
-    return `${formatChangeText('น้ำหนัก', comp.weightDiff, ' kg', 1)}${formatFromToText(comp.m1Weight, comp.latestWeight, 'kg', 1)}`;
-  }
-
-  if (criteria === 'bmi_closest') {
-    const distance = Number.isFinite(comp.latestBmi) ? Math.abs(comp.latestBmi - 21) : null;
-    const distanceText = distance === null ? 'ห่างเป้า -' : `ห่างเป้า ${distance.toFixed(2)}`;
-    const roundLabel = round === 'm3' ? 'ติดตามผล (ครั้งที่ 3)' : 'ผลลัพธ์สุดท้าย';
-    return `BMI ${roundLabel} ${comp.latestBmi.toFixed(2)} (${distanceText}) • ${formatChangeText('BMI', comp.bmiDiff, '', 2)}${formatFromToText(comp.m1Bmi, comp.latestBmi, '', 2)}`;
-  }
-
-  return '';
-}
-
-function hasCompleteFinalMeasurement(emp, round = currentEvaluationRound) {
-  return PfigHealthScore.hasCompleteMeasurement(emp, round);
-}
-
-function getRankedAchievers(criteria = currentWinningCriteria, employeeList = employees, round = currentEvaluationRound) {
-  const meta = getWinningCriteriaMeta(criteria);
-  const eligibleEmployees = employeeList.filter(emp => PfigHealthScore.hasCompleteMeasurement(emp, round));
-  let items = [];
-
-  if (criteria === 'health_score') {
-    items = eligibleEmployees
-      .filter(emp => {
-        const comp = getComparison(emp, round);
-        return comp.hasProgress && emp.department !== 'Executive';
-      })
-      .map(emp => {
-        const scoreData = calculateHealthScore(emp, round);
-        const comp = getComparison(emp, round);
-        return {
-          emp: emp,
-          valText: `${scoreData.totalScore.toFixed(1)} คะแนน`,
-          descText: 'คะแนนสุขภาพรวม',
-          reasonText: getDashboardLeaderboardReason(criteria, emp, scoreData, round),
-          sortKey: scoreData.totalScore,
-          fatDiff: comp.fatDiff,
-          muscleDiff: comp.muscleDiff
-        };
-      })
-      .sort((a, b) => {
-        if (b.sortKey !== a.sortKey) {
-          return b.sortKey - a.sortKey;
-        }
-        if (a.fatDiff !== b.fatDiff) {
-          return a.fatDiff - b.fatDiff; // smaller (more negative, meaning larger decrease) is better
-        }
-        if (b.muscleDiff !== a.muscleDiff) {
-          return b.muscleDiff - a.muscleDiff; // larger (more positive, meaning larger increase) is better
-        }
-        return a.emp.name.localeCompare(b.emp.name);
-      });
-  } else if (criteria === 'bodyage') {
-    items = eligibleEmployees
-      .filter(emp => {
-        const comp = getComparison(emp, round);
-        return comp.hasProgress && comp.bodyageDiff < 0 && emp.department !== 'Executive';
-      })
-      .map(emp => {
-        const comp = getComparison(emp, round);
-        return {
-          emp: emp,
-          valText: `-${Math.abs(comp.bodyageDiff)} ปี`,
-          descText: 'อายุร่างกายลดลง',
-          reasonText: getDashboardLeaderboardReason(criteria, emp, null, round),
-          sortKey: -comp.bodyageDiff
-        };
-      })
-      .sort((a, b) => {
-        if (b.sortKey !== a.sortKey) {
-          return b.sortKey - a.sortKey;
-        }
-        return a.emp.name.localeCompare(b.emp.name);
-      });
-  } else if (criteria === 'weight') {
-    items = eligibleEmployees
-      .filter(emp => {
-        const comp = getComparison(emp, round);
-        return comp.hasProgress && comp.weightDiff < 0 && emp.department !== 'Executive';
-      })
-      .map(emp => {
-        const comp = getComparison(emp, round);
-        return {
-          emp: emp,
-          valText: `-${Math.abs(comp.weightDiff).toFixed(1)} kg`,
-          descText: 'น้ำหนักตัวลดลง',
-          reasonText: getDashboardLeaderboardReason(criteria, emp, null, round),
-          sortKey: -comp.weightDiff
-        };
-      })
-      .sort((a, b) => {
-        if (b.sortKey !== a.sortKey) {
-          return b.sortKey - a.sortKey;
-        }
-        return a.emp.name.localeCompare(b.emp.name);
-      });
-  } else if (criteria === 'bmi_closest') {
-    items = eligibleEmployees
-      .filter(emp => {
-        const comp = getComparison(emp, round);
-        return comp.hasProgress && emp.department !== 'Executive' && comp.latestBmi !== null;
-      })
-      .map(emp => {
-        const comp = getComparison(emp, round);
-        const distance = Math.abs(comp.latestBmi - 21);
-        return {
-          emp: emp,
-          valText: `${comp.latestBmi.toFixed(2)}`,
-          descText: `ห่างเป้า ${distance.toFixed(2)}`,
-          reasonText: getDashboardLeaderboardReason(criteria, emp, null, round),
-          sortKey: distance
-        };
-      })
-      .sort((a, b) => {
-        if (a.sortKey !== b.sortKey) {
-          return a.sortKey - b.sortKey;
-        }
-        return a.emp.name.localeCompare(b.emp.name);
-      });
-  }
-
-  return {
-    items,
-    titleText: meta.titleText,
-    criteriaLabel: meta.criteriaLabel,
-    emptyMsg: meta.emptyMsg,
-    presentationErrorMsg: meta.presentationErrorMsg
-  };
-}
-
-function getPersonalRankBadgeData(empId, criteria = currentWinningCriteria, employeeList = employees, serverHealthRanking = null, round = currentEvaluationRound) {
-  if (criteria === 'health_score' && serverHealthRanking) {
-    if (serverHealthRanking.hasRank) {
-      const rank = serverHealthRanking.rank;
-      return {
-        hasRank: true,
-        rank,
-        icon: getRankBadgeIcon(rank),
-        rankClass: getRankBadgeClass(rank),
-        titleText: `อันดับ ${rank}`,
-        metricText: `${Number(serverHealthRanking.totalScore).toFixed(1)} คะแนน`,
-        descText: 'คะแนนสุขภาพรวม',
-        contextText: `อันดับ ${rank} จาก ${serverHealthRanking.totalParticipants} คน`,
-        criteriaLabel: 'คะแนนสุขภาพรวม'
-      };
-    }
-    return {
-      hasRank: false,
-      rank: null,
-      icon: '⏳',
-      rankClass: 'rank-other',
-      titleText: 'รออันดับ',
-      metricText: 'ยังไม่เข้าเงื่อนไข',
-      descText: 'คะแนนสุขภาพรวม',
-      contextText: 'ต้องมีข้อมูลค่าตั้งต้นและผลลัพธ์รอบประเมินครบก่อนเข้าร่วมการจัดอันดับ'
-    };
-  }
-
-  const ranking = getRankedAchievers(criteria, employeeList, round);
-  const rankIndex = ranking.items.findIndex(item => item.emp.id === empId);
-
-  if (rankIndex === -1) {
-    const emp = employeeList.find(item => item.id === empId);
-    const isExecutive = emp && emp.department === 'Executive';
-
-    return {
-      hasRank: false,
-      rank: null,
-      icon: isExecutive ? '🔒' : '⏳',
-      rankClass: 'rank-other',
-      titleText: isExecutive ? 'ไม่รวมจัดอันดับ' : 'รออันดับ',
-      metricText: isExecutive ? 'Executive' : 'ยังไม่เข้าเงื่อนไข',
-      descText: ranking.criteriaLabel,
-      contextText: isExecutive ? 'ตำแหน่ง Executive ไม่รวมในกติกาการแข่งขัน' : ranking.emptyMsg
-    };
-  }
-
-  const rank = rankIndex + 1;
-  const item = ranking.items[rankIndex];
-
-  return {
-    hasRank: true,
-    rank,
-    icon: getRankBadgeIcon(rank),
-    rankClass: getRankBadgeClass(rank),
-    titleText: `อันดับ ${rank}`,
-    metricText: item.valText,
-    descText: item.descText,
-    contextText: `อันดับ ${rank} จาก ${ranking.items.length} คน`,
-    criteriaLabel: ranking.criteriaLabel
-  };
-}
-
-function renderPersonalRankInlineBadge(rankData) {
-  const mutedClass = rankData.hasRank ? '' : ' personal-rank-inline-muted';
-  const labelText = rankData.hasRank ? `#${rankData.rank}` : rankData.titleText;
-  const iconHtml = (!rankData.hasRank || rankData.rank <= 3)
-    ? `<span class="personal-rank-inline-icon">${rankData.icon}</span>`
-    : '';
-
-  return `
-    <span class="personal-rank-inline ${rankData.rankClass}${mutedClass}" title="${rankData.contextText}">
-      ${iconHtml}
-      <span>${labelText}</span>
-    </span>
-  `;
-}
-
-function renderLeaderboard() {
-  elements.leaderboardContainer.innerHTML = '';
-  const ranking = getRankedAchievers(currentWinningCriteria, employees, currentEvaluationRound);
-
-  // Update Leaderboard Card Title dynamically
-  const titleEl = document.getElementById('leaderboard-title');
-  if (titleEl) {
-    titleEl.innerHTML = `<span>🏆</span> ${ranking.titleText}`;
-  }
-
-  // Update Leaderboard Round Subtitle dynamically
-  if (elements.leaderboardRoundSubtitle) {
-    const roundText = currentEvaluationRound === 'm3' ? 'ติดตามผล (ครั้งที่ 3)' : 'ผลลัพธ์สุดท้าย (ครั้งที่ 4)';
-    elements.leaderboardRoundSubtitle.textContent = `ค่าตั้งต้น เทียบ ${roundText}`;
-  }
-  
-  const topAchievers = ranking.items.slice(0, 5);
-  
-  if (topAchievers.length === 0) {
-    elements.leaderboardContainer.innerHTML = `
-      <div class="empty-state" style="padding: 2rem;">
-        <div style="font-size: 2rem; margin-bottom: 0.5rem;">🌿</div>
-        <p>${ranking.emptyMsg}</p>
-      </div>
-    `;
-    return;
-  }
-  
-  topAchievers.forEach((item, index) => {
-    const rank = index + 1;
-    const badgeClass = getRankBadgeClass(rank);
-    
-    const div = document.createElement('div');
-    div.className = 'leaderboard-item';
-    div.innerHTML = `
-      <div class="leaderboard-rank-badge ${badgeClass}">${getRankBadgeIcon(rank)}</div>
-      <div class="leaderboard-info">
-        <div class="leaderboard-name">${item.emp.name}</div>
-        <div class="leaderboard-reason">${item.emp.department} • ${item.reasonText}</div>
-      </div>
-      <div class="leaderboard-metric">
-        <div class="leaderboard-val">${item.valText}</div>
-        <div class="leaderboard-desc">${item.descText}</div>
-      </div>
-    `;
-    elements.leaderboardContainer.appendChild(div);
-  });
-}
-
-// Render Summary Progress bars
-function renderProgressBars() {
-  const roundNum = currentEvaluationRound === 'm3' ? '3' : '4';
-  const roundName = currentEvaluationRound === 'm3' ? 'ติดตามผล (ครั้งที่ 3)' : 'ผลลัพธ์สุดท้าย (ครั้งที่ 4)';
-  if (elements.summaryRoundNote) {
-    elements.summaryRoundNote.innerHTML = `การคำนวณเปรียบเทียบผลลัพธ์ยึดตาม <strong>น้ำหนัก และ อายุร่างกาย</strong> จากค่าตั้งต้น (ครั้งที่ 1) ถึง${roundName}`;
-  }
-
-  const total = employees.length;
-  if (total === 0) {
-    elements.summaryBodyagePercent.textContent = '0% (0 คน)';
-    elements.summaryWeightPercent.textContent = '0% (0 คน)';
-    elements.summaryBmiPercent.textContent = '0% (0 คน)';
-    elements.barBodyage.style.width = '0%';
-    elements.barWeight.style.width = '0%';
-    elements.barBmi.style.width = '0%';
-    return;
-  }
-  
-  let bodyageDropCount = 0;
-  let weightDropCount = 0;
-  let bmiDropCount = 0;
-  
-  employees.forEach(emp => {
-    const comp = getComparison(emp, currentEvaluationRound);
-    if (comp.hasProgress) {
-      if (comp.bodyageDiff < 0) bodyageDropCount++;
-      if (comp.weightDiff < 0) weightDropCount++;
-      if (comp.bmiDiff < 0) bmiDropCount++;
-    }
-  });
-  
-  const bodyagePercent = Math.round((bodyageDropCount / total) * 100);
-  const weightPercent = Math.round((weightDropCount / total) * 100);
-  const bmiPercent = Math.round((bmiDropCount / total) * 100);
-  
-  elements.summaryBodyagePercent.textContent = `${bodyagePercent}% (${bodyageDropCount} จาก ${total} คน)`;
-  elements.barBodyage.style.width = `${bodyagePercent}%`;
-  
-  elements.summaryWeightPercent.textContent = `${weightPercent}% (${weightDropCount} จาก ${total} คน)`;
-  elements.barWeight.style.width = `${weightPercent}%`;
-  
-  elements.summaryBmiPercent.textContent = `${bmiPercent}% (${bmiDropCount} จาก ${total} คน)`;
-  elements.barBmi.style.width = `${bmiPercent}%`;
-}
-
-// Open Modal for Add/Edit
 function openModal(mode, id = null) {
   modalMode = mode;
   elements.employeeForm.reset();
@@ -2138,581 +1625,6 @@ async function parseCSV(text) {
 }
   
 
-// --- Audio Synthesizer (Using Web Audio API) ---
-const AudioSynth = {
-  ctx: null,
-  drumrollSource: null,
-  tomSource: null,
-  drumrollGain: null,
-  lfo: null,
-  
-  init() {
-    if (this.ctx) return;
-    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
-  },
-  
-  startDrumroll() {
-    if (!soundEnabled) return;
-    this.init();
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume();
-    }
-    
-    // Stop any existing drumroll
-    this.stopDrumroll();
-    
-    const bufferSize = this.ctx.sampleRate * 2; // 2 seconds snare loop
-    const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    const output = noiseBuffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      output[i] = Math.random() * 2 - 1;
-    }
-    
-    const noiseNode = this.ctx.createBufferSource();
-    noiseNode.buffer = noiseBuffer;
-    noiseNode.loop = true;
-    
-    // Snare drum resonant frequency bandpass filter
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.Q = 1.8;
-    filter.frequency.setValueAtTime(190, this.ctx.currentTime);
-    
-    // Modulate snare gain to simulate sticking roll
-    this.drumrollGain = this.ctx.createGain();
-    this.drumrollGain.gain.setValueAtTime(0.12, this.ctx.currentTime);
-    
-    this.lfo = this.ctx.createOscillator();
-    this.lfo.type = 'sine';
-    this.lfo.frequency.setValueAtTime(24, this.ctx.currentTime); // 24Hz sticks roll
-    
-    const lfoGain = this.ctx.createGain();
-    lfoGain.gain.setValueAtTime(0.08, this.ctx.currentTime);
-    
-    this.lfo.connect(lfoGain);
-    lfoGain.connect(this.drumrollGain.gain);
-    
-    // Highpass crackle for snare rattle
-    const highPass = this.ctx.createBiquadFilter();
-    highPass.type = 'highpass';
-    highPass.frequency.setValueAtTime(900, this.ctx.currentTime);
-    highPass.Q = 0.4;
-    
-    noiseNode.connect(filter);
-    filter.connect(this.drumrollGain);
-    
-    noiseNode.connect(highPass);
-    const highPassGain = this.ctx.createGain();
-    highPassGain.gain.setValueAtTime(0.04, this.ctx.currentTime);
-    highPass.connect(highPassGain);
-    highPassGain.connect(this.drumrollGain);
-    
-    // Floor tom drum rumble
-    const tomOsc = this.ctx.createOscillator();
-    tomOsc.type = 'triangle';
-    tomOsc.frequency.setValueAtTime(68, this.ctx.currentTime);
-    
-    const tomGain = this.ctx.createGain();
-    tomGain.gain.setValueAtTime(0.07, this.ctx.currentTime);
-    lfoGain.connect(tomGain.gain);
-    tomOsc.connect(tomGain);
-    tomGain.connect(this.drumrollGain);
-    
-    this.drumrollGain.connect(this.ctx.destination);
-    
-    noiseNode.start(0);
-    this.lfo.start(0);
-    tomOsc.start(0);
-    
-    this.drumrollSource = noiseNode;
-    this.tomSource = tomOsc;
-  },
-  
-  stopDrumroll() {
-    if (this.drumrollSource) {
-      try { this.drumrollSource.stop(); } catch(e){}
-      this.drumrollSource = null;
-    }
-    if (this.tomSource) {
-      try { this.tomSource.stop(); } catch(e){}
-      this.tomSource = null;
-    }
-    if (this.lfo) {
-      try { this.lfo.stop(); } catch(e){}
-      this.lfo = null;
-    }
-  },
-  
-  playFanfare() {
-    if (!soundEnabled) return;
-    this.init();
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume();
-    }
-    
-    const now = this.ctx.currentTime;
-    
-    // Triumphant Eb major chord (Eb4, G4, Bb4, Eb5)
-    const notes = [293.66, 392.00, 466.16, 587.33];
-    
-    notes.forEach((freq, idx) => {
-      const osc = this.ctx.createOscillator();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(freq, now);
-      
-      const vibrato = this.ctx.createOscillator();
-      vibrato.frequency.value = 6.5; // 6.5Hz modulation
-      const vibratoGain = this.ctx.createGain();
-      vibratoGain.gain.value = 3.5;
-      vibrato.connect(vibratoGain);
-      vibratoGain.connect(osc.frequency);
-      
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(250, now);
-      filter.frequency.exponentialRampToValueAtTime(1600, now + 0.12);
-      filter.frequency.exponentialRampToValueAtTime(700, now + 1.3);
-      
-      const gainNode = this.ctx.createGain();
-      gainNode.gain.setValueAtTime(0, now);
-      const delay = idx * 0.06;
-      gainNode.gain.linearRampToValueAtTime(0.05, now + delay + 0.08);
-      gainNode.gain.setValueAtTime(0.05, now + 1.2);
-      gainNode.gain.exponentialRampToValueAtTime(0.0001, now + 1.7);
-      
-      osc.connect(filter);
-      filter.connect(gainNode);
-      gainNode.connect(this.ctx.destination);
-      
-      osc.start(now + delay);
-      vibrato.start(now + delay);
-      osc.stop(now + 1.9);
-      vibrato.stop(now + 1.9);
-    });
-  }
-};
-
-// --- Confetti Particle System ---
-const Confetti = {
-  canvas: null,
-  ctx: null,
-  particles: [],
-  animationId: null,
-  active: false,
-  continuousLoop: false,
-  
-  init(canvas) {
-    this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
-    this.resize();
-    window.addEventListener('resize', () => this.resize());
-  },
-  
-  resize() {
-    if (this.canvas) {
-      this.canvas.width = window.innerWidth;
-      this.canvas.height = window.innerHeight;
-    }
-  },
-  
-  spawn(amount = 120) {
-    const colors = ['#10b981', '#06b6d4', '#f59e0b', '#ef4444', '#ec4899', '#3b82f6', '#8b5cf6'];
-    
-    // Spawn from bottom corners
-    for (let i = 0; i < amount; i++) {
-      const isLeft = Math.random() < 0.5;
-      this.particles.push({
-        x: isLeft ? 40 : this.canvas.width - 40,
-        y: this.canvas.height - 10,
-        size: Math.random() * 8 + 6,
-        color: colors[Math.floor(Math.random() * colors.length)],
-        speedX: (isLeft ? 1 : -1) * (Math.random() * 11 + 6),
-        speedY: -(Math.random() * 16 + 10),
-        rotation: Math.random() * 360,
-        rotationSpeed: Math.random() * 8 - 4,
-        gravity: 0.35,
-        drag: 0.985
-      });
-    }
-    
-    if (!this.active) {
-      this.active = true;
-      this.loop();
-    }
-  },
-  
-  loop() {
-    if (!this.active) return;
-    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    
-    // Continuously spawn small amounts of confetti if continuous loop is active (for podium slide)
-    if (this.continuousLoop && Math.random() < 0.1) {
-      const colors = ['#10b981', '#06b6d4', '#f59e0b', '#ef4444', '#8b5cf6'];
-      this.particles.push({
-        x: Math.random() * this.canvas.width,
-        y: -10,
-        size: Math.random() * 7 + 4,
-        color: colors[Math.floor(Math.random() * colors.length)],
-        speedX: Math.random() * 4 - 2,
-        speedY: Math.random() * 3 + 2,
-        rotation: Math.random() * 360,
-        rotationSpeed: Math.random() * 4 - 2,
-        gravity: 0.1,
-        drag: 0.99
-      });
-    }
-    
-    for (let i = this.particles.length - 1; i >= 0; i--) {
-      const p = this.particles[i];
-      p.speedX *= p.drag;
-      p.speedY += p.gravity;
-      p.x += p.speedX;
-      p.y += p.speedY;
-      p.rotation += p.rotationSpeed;
-      
-      this.ctx.save();
-      this.ctx.translate(p.x, p.y);
-      this.ctx.rotate(p.rotation * Math.PI / 180);
-      this.ctx.fillStyle = p.color;
-      this.ctx.fillRect(-p.size / 2, -p.size, p.size, p.size * 1.4);
-      this.ctx.restore();
-      
-      if (p.y > this.canvas.height + 50 || p.x < -50 || p.x > this.canvas.width + 50) {
-        this.particles.splice(i, 1);
-      }
-    }
-    
-    if (this.particles.length > 0 || this.continuousLoop) {
-      this.animationId = requestAnimationFrame(() => this.loop());
-    } else {
-      this.active = false;
-    }
-  },
-  
-  clear() {
-    this.particles = [];
-    if (this.ctx && this.canvas) {
-      this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    }
-    this.active = false;
-    this.continuousLoop = false;
-    if (this.animationId) {
-      cancelAnimationFrame(this.animationId);
-      this.animationId = null;
-    }
-  }
-};
-
-// --- Presentation Mode Controller ---
-function startPresentation() {
-  const ranking = getRankedAchievers(currentWinningCriteria, employees);
-  const achievers = ranking.items;
-  
-  if (achievers.length < 3) {
-    showToast(ranking.presentationErrorMsg, 'error', 5000);
-    return;
-  }
-  
-  // Rank 1: index 0 (Winner, Gold)
-  // Rank 2: index 1 (Silver)
-  // Rank 3: index 2 (Bronze)
-  presentationWinners = achievers.slice(0, 3).map(item => {
-    const comp = getComparison(item.emp);
-    const scoreData = calculateHealthScore(item.emp);
-    return {
-      emp: item.emp,
-      bodyageDiff: comp.bodyageDiff,
-      weightLoss: -comp.weightDiff,
-      bmiLoss: -comp.bmiDiff,
-      muscleDiff: comp.muscleDiff,
-      fatDiff: comp.fatDiff,
-      latestBmi: comp.latestBmi,
-      latestWeight: comp.latestWeight,
-      latestBodyage: comp.latestBodyage,
-      m1Bmi: comp.m1Bmi,
-      m1Weight: comp.m1Weight,
-      m1Bodyage: comp.m1Bodyage,
-      distance: comp.latestBmi ? Math.abs(comp.latestBmi - 21) : 999,
-      healthScore: scoreData.totalScore,
-      weightScore: scoreData.weightScore,
-      muscleScore: scoreData.muscleScore,
-      fatScore: scoreData.fatScore
-    };
-  });
-  
-  // Set up elements
-  Confetti.init(elements.presentationOverlay.querySelector('#presentation-confetti-canvas'));
-  
-  // Enter Fullscreen Presentation
-  currentPresentationStage = 0;
-  elements.presentationOverlay.classList.add('active');
-  goPresentationStage(0);
-}
-
-function exitPresentation() {
-  // Stop all timers, drumrolls, confetti
-  AudioSynth.stopDrumroll();
-  Confetti.clear();
-  elements.presentationOverlay.classList.remove('active');
-}
-
-function togglePresentationSound() {
-  soundEnabled = !soundEnabled;
-  elements.presBtnSound.textContent = soundEnabled ? '🔊' : '🔇';
-  elements.presBtnSound.classList.toggle('btn-secondary', soundEnabled);
-  elements.presBtnSound.classList.toggle('btn-danger', !soundEnabled);
-  
-  if (!soundEnabled) {
-    AudioSynth.stopDrumroll();
-  }
-}
-
-function goPresentationStage(stageIndex) {
-  currentPresentationStage = stageIndex;
-  
-  // Reset audio & card reveal statuses
-  AudioSynth.stopDrumroll();
-  Confetti.continuousLoop = false;
-  
-  // Close any flipped cards
-  elements.presRevealCard.classList.remove('flipped');
-  cardRevealed = false;
-  
-  // Select active slides
-  const slides = elements.presentationOverlay.querySelectorAll('.pres-slide');
-  slides.forEach(slide => slide.classList.remove('active'));
-  
-  // Select active dots
-  const dots = elements.presIndicators.querySelectorAll('.pres-dot');
-  dots.forEach(dot => dot.classList.remove('active'));
-  if (dots[stageIndex]) dots[stageIndex].classList.add('active');
-  
-  // Update footer button displays
-  elements.presBtnBack.disabled = stageIndex === 0;
-  if (stageIndex === 4) {
-    elements.presBtnNext.textContent = 'สิ้นสุดการประกาศ';
-  } else {
-    elements.presBtnNext.textContent = 'ถัดไป ›';
-  }
-  
-  if (stageIndex === 0) {
-    // Intro Slide
-    document.getElementById('pres-slide-0').classList.add('active');
-  } else if (stageIndex >= 1 && stageIndex <= 3) {
-    // Reveal slides (3rd place, 2nd place, 1st place)
-    document.getElementById('pres-slide-reveal').classList.add('active');
-    
-    // Determine winner based on stage index
-    // Stage 1 -> 3rd place (presentationWinners[2])
-    // Stage 2 -> 2nd place (presentationWinners[1])
-    // Stage 3 -> 1st place (presentationWinners[0])
-    const winnerIdx = 3 - stageIndex; // 2, 1, 0
-    const winnerData = presentationWinners[winnerIdx];
-    const rankLabels = [
-      { title: '🥇 ชนะเลิศอันดับ 1 🥇', prize: 'เงินรางวัล 10,000 บาท', trophy: '🥇', class: 'pres-card-back-gold', mystery: '🥇' },
-      { title: '🥈 รองชนะเลิศอันดับ 1 🥈', prize: 'เงินรางวัล 6,000 บาท', trophy: '🥈', class: 'pres-card-back-silver', mystery: '🥈' },
-      { title: '🥉 รองชนะเลิศอันดับ 2 🥉', prize: 'เงินรางวัล 4,000 บาท', trophy: '🥉', class: 'pres-card-back-bronze', mystery: '🥉' }
-    ];
-    const rankInfo = rankLabels[winnerIdx];
-    
-    elements.presRevealRankTitle.textContent = rankInfo.title;
-    elements.presRevealPrizeTitle.textContent = rankInfo.prize;
-    
-    // Reset Back face color border
-    elements.presRevealCardBack.className = 'pres-card-face pres-card-back ' + rankInfo.class;
-    document.getElementById('pres-card-mystery-icon').textContent = rankInfo.mystery;
-    document.getElementById('pres-rev-trophy').textContent = rankInfo.trophy;
-    
-    // Set text detail fields
-    document.getElementById('pres-rev-name').textContent = winnerData.emp.name;
-    document.getElementById('pres-rev-dept').textContent = `${winnerData.emp.department} • อายุจริง ${winnerData.emp.age} ปี`;
-    
-    // Dynamically render metrics box container based on active criteria
-    const metricsContainer = document.getElementById('pres-revealed-metrics');
-    if (currentWinningCriteria === 'health_score') {
-      const wDiff = -winnerData.weightLoss; // weightDiff
-      const wText = wDiff > 0 ? `เพิ่มขึ้น +${wDiff.toFixed(1)} kg` : wDiff < 0 ? `ลดลง ${Math.abs(wDiff).toFixed(1)} kg` : 'คงที่';
-      const mText = winnerData.muscleDiff > 0 ? `+${winnerData.muscleDiff}%` : `${winnerData.muscleDiff}%`;
-      const fText = winnerData.fatDiff > 0 ? `+${winnerData.fatDiff}%` : `${winnerData.fatDiff}%`;
-      
-      metricsContainer.innerHTML = `
-        <div class="revealed-metric-box">
-          <div class="revealed-box-label">การพัฒนาน้ำหนัก</div>
-          <div class="revealed-box-val" style="font-size: 0.95rem;">${wText}</div>
-        </div>
-        <div class="revealed-metric-box">
-          <div class="revealed-box-label">มวลกาย (กล้ามเนื้อ/ไขมัน)</div>
-          <div class="revealed-box-val" style="font-size: 0.85rem; line-height: 1.2; padding-top: 0.2rem;">
-            กล้ามเนื้อ: ${mText}<br>ไขมัน: ${fText}
-          </div>
-        </div>
-        <div class="revealed-metric-box" style="background: rgba(16, 185, 129, 0.15); border-color: rgba(16, 185, 129, 0.3);">
-          <div class="revealed-box-label" style="color: var(--primary-light);">คะแนนสุขภาพรวม</div>
-          <div class="revealed-box-val" style="color: var(--success); font-weight: 700;">${winnerData.healthScore.toFixed(1)} คะแนน</div>
-        </div>
-      `;
-    } else if (currentWinningCriteria === 'bodyage') {
-      metricsContainer.innerHTML = `
-        <div class="revealed-metric-box">
-          <div class="revealed-box-label">อายุร่างกายเดิม</div>
-          <div class="revealed-box-val">${winnerData.m1Bodyage} ปี</div>
-        </div>
-        <div class="revealed-metric-box">
-          <div class="revealed-box-label">อายุร่างกายใหม่</div>
-          <div class="revealed-box-val">${winnerData.latestBodyage} ปี</div>
-        </div>
-        <div class="revealed-metric-box" style="background: rgba(16, 185, 129, 0.15); border-color: rgba(16, 185, 129, 0.3);">
-          <div class="revealed-box-label" style="color: var(--primary-light);">ลดลงได้</div>
-          <div class="revealed-box-val" style="color: var(--success); font-weight: 700;">-${Math.abs(winnerData.bodyageDiff)} ปี</div>
-        </div>
-      `;
-    } else if (currentWinningCriteria === 'weight') {
-      metricsContainer.innerHTML = `
-        <div class="revealed-metric-box">
-          <div class="revealed-box-label">น้ำหนักเดิม</div>
-          <div class="revealed-box-val">${winnerData.m1Weight.toFixed(1)} kg</div>
-        </div>
-        <div class="revealed-metric-box">
-          <div class="revealed-box-label">น้ำหนักใหม่</div>
-          <div class="revealed-box-val">${winnerData.latestWeight.toFixed(1)} kg</div>
-        </div>
-        <div class="revealed-metric-box" style="background: rgba(16, 185, 129, 0.15); border-color: rgba(16, 185, 129, 0.3);">
-          <div class="revealed-box-label" style="color: var(--primary-light);">ลดลงได้</div>
-          <div class="revealed-box-val" style="color: var(--success); font-weight: 700;">-${Math.abs(winnerData.weightLoss).toFixed(1)} kg</div>
-        </div>
-      `;
-    } else if (currentWinningCriteria === 'bmi_closest') {
-      metricsContainer.innerHTML = `
-        <div class="revealed-metric-box">
-          <div class="revealed-box-label">BMI แรกเริ่ม</div>
-          <div class="revealed-box-val">${winnerData.m1Bmi.toFixed(2)}</div>
-        </div>
-        <div class="revealed-metric-box">
-          <div class="revealed-box-label">BMI ผลลัพธ์สุดท้าย</div>
-          <div class="revealed-box-val">${winnerData.latestBmi.toFixed(2)}</div>
-        </div>
-        <div class="revealed-metric-box" style="background: rgba(16, 185, 129, 0.15); border-color: rgba(16, 185, 129, 0.3);">
-          <div class="revealed-box-label" style="color: var(--primary-light);">ห่างจากเป้า (21)</div>
-          <div class="revealed-box-val" style="color: var(--success); font-weight: 700;">${winnerData.distance.toFixed(2)}</div>
-        </div>
-      `;
-    }
-    
-    // Extra details (Weight, BMI, Muscle, Fat changes)
-    const muscleSign = winnerData.muscleDiff > 0 ? '+' : '';
-    const fatSign = winnerData.fatDiff > 0 ? '+' : '';
-    const muscleText = winnerData.muscleDiff !== 0 ? `💪 กล้ามเนื้อ: <strong>${muscleSign}${winnerData.muscleDiff}%</strong>` : '';
-    const fatText = winnerData.fatDiff !== 0 ? `📉 ไขมัน: <strong>${fatSign}${winnerData.fatDiff}%</strong>` : '';
-    
-    let subStatsHtml = '';
-    if (currentWinningCriteria === 'health_score') {
-      const ageDiffVal = winnerData.bodyageDiff;
-      const ageText = ageDiffVal < 0 ? `ลดลง ${Math.abs(ageDiffVal)} ปี` : ageDiffVal > 0 ? `เพิ่มขึ้น +${ageDiffVal} ปี` : 'คงที่';
-      subStatsHtml = `🌿 อายุร่างกาย: <strong>${ageText}</strong> &nbsp;&nbsp;|&nbsp;&nbsp; 📊 BMI ผลลัพธ์สุดท้าย: <strong>${winnerData.latestBmi ? winnerData.latestBmi.toFixed(2) : '-'}</strong>`;
-    } else if (currentWinningCriteria === 'bodyage') {
-      subStatsHtml = `⚖️ น้ำหนักลดลง: <strong>${winnerData.weightLoss.toFixed(1)} kg</strong> &nbsp;&nbsp;|&nbsp;&nbsp; 📊 BMI ลดลง: <strong>${winnerData.bmiLoss.toFixed(2)}</strong>`;
-    } else if (currentWinningCriteria === 'weight') {
-      const ageDiffVal = winnerData.bodyageDiff;
-      const ageText = ageDiffVal < 0 ? `ลดลง ${Math.abs(ageDiffVal)} ปี` : ageDiffVal > 0 ? `เพิ่มขึ้น +${ageDiffVal} ปี` : 'คงที่';
-      subStatsHtml = `🌿 อายุร่างกาย: <strong>${ageText}</strong> &nbsp;&nbsp;|&nbsp;&nbsp; 📊 BMI ลดลง: <strong>${winnerData.bmiLoss.toFixed(2)}</strong>`;
-    } else if (currentWinningCriteria === 'bmi_closest') {
-      const ageDiffVal = winnerData.bodyageDiff;
-      const ageText = ageDiffVal < 0 ? `ลดลง ${Math.abs(ageDiffVal)} ปี` : ageDiffVal > 0 ? `เพิ่มขึ้น +${ageDiffVal} ปี` : 'คงที่';
-      subStatsHtml = `🌿 อายุร่างกาย: <strong>${ageText}</strong> &nbsp;&nbsp;|&nbsp;&nbsp; ⚖️ น้ำหนักลดลง: <strong>${winnerData.weightLoss.toFixed(1)} kg</strong>`;
-    }
-    
-    if (muscleText || fatText) {
-      subStatsHtml += `<br>${muscleText} ${muscleText && fatText ? '&nbsp;&nbsp;|&nbsp;&nbsp;' : ''} ${fatText}`;
-    }
-    
-    document.getElementById('pres-rev-weight-stats').innerHTML = subStatsHtml;
-    
-    // Autostart snare drum roll sound to build suspense
-    AudioSynth.startDrumroll();
-  } else if (stageIndex === 4) {
-    // Podium view
-    document.getElementById('pres-slide-podium').classList.add('active');
-    
-    // Set podium winner cards details
-    const p1 = presentationWinners[0]; // 1st
-    const p2 = presentationWinners[1]; // 2nd
-    const p3 = presentationWinners[2]; // 3rd
-    
-    // Winner 1st
-    document.getElementById('podium-1-name').textContent = p1.emp.name;
-    document.getElementById('podium-1-dept').textContent = p1.emp.department;
-    
-    // Winner 2nd
-    document.getElementById('podium-2-name').textContent = p2.emp.name;
-    document.getElementById('podium-2-dept').textContent = p2.emp.department;
-    
-    // Winner 3rd
-    document.getElementById('podium-3-name').textContent = p3.emp.name;
-    document.getElementById('podium-3-dept').textContent = p3.emp.department;
-    
-    // Set podium stats dynamically
-    const setPodiumStat = (id, p) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      if (currentWinningCriteria === 'health_score') {
-        el.textContent = `คะแนนสุขภาพ: ${p.healthScore.toFixed(1)} คะแนน`;
-      } else if (currentWinningCriteria === 'bodyage') {
-        el.textContent = `ลดอายุร่างกายได้ -${Math.abs(p.bodyageDiff)} ปี`;
-      } else if (currentWinningCriteria === 'weight') {
-        el.textContent = `ลดน้ำหนักได้ -${Math.abs(p.weightLoss).toFixed(1)} kg`;
-      } else if (currentWinningCriteria === 'bmi_closest') {
-        el.textContent = `BMI: ${p.latestBmi.toFixed(2)} (ห่างเป้า ${p.distance.toFixed(2)})`;
-      }
-    };
-    
-    setPodiumStat('podium-1-stat', p1);
-    setPodiumStat('podium-2-stat', p2);
-    setPodiumStat('podium-3-stat', p3);
-    
-    // Trigger continuous confetti falling loop
-    Confetti.continuousLoop = true;
-    Confetti.spawn(100);
-  }
-}
-
-function revealAwardCard() {
-  if (cardRevealed) return;
-  cardRevealed = true;
-  
-  // Stop drumroll and play triumphant fanfare sound
-  AudioSynth.stopDrumroll();
-  AudioSynth.playFanfare();
-  
-  // Flip Card 3D animation
-  elements.presRevealCard.classList.add('flipped');
-  
-  // Burst confetti
-  Confetti.spawn(120);
-}
-
-function handlePresentationNext() {
-  if (currentPresentationStage === 4) {
-    // Staging Podium slide, next finishes
-    exitPresentation();
-    return;
-  }
-  
-  // If card reveal slide is active, and card hasn't been flipped yet, Next button reveals it
-  if ((currentPresentationStage >= 1 && currentPresentationStage <= 3) && !cardRevealed) {
-    revealAwardCard();
-  } else {
-    // Go to next stage
-    goPresentationStage(currentPresentationStage + 1);
-  }
-}
-
-function handlePresentationBack() {
-  if (currentPresentationStage > 0) {
-    goPresentationStage(currentPresentationStage - 1);
-  }
-}
-
-// Compress image client side using Canvas
 function compressImage(file, maxWidth = 500, maxHeight = 500, quality = 0.7) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -2813,7 +1725,6 @@ function switchToPersonalView(targetEmpId = null) {
   elements.btnDownloadTemplate.style.display = 'none';
   elements.headerImportCsv.style.display = 'none';
   elements.btnAddEmployee.style.display = 'none';
-  elements.btnPresentationMode.style.display = 'none';
   
   // Clear any inputs/states
   elements.personalSearchInput.value = '';
@@ -2998,7 +1909,6 @@ function switchToAdminView() {
   elements.btnDownloadTemplate.style.display = 'inline-flex';
   elements.headerImportCsv.style.display = 'inline-flex';
   elements.btnAddEmployee.style.display = 'inline-flex';
-  elements.btnPresentationMode.style.display = 'inline-flex';
   
   updateUI();
 }
@@ -3070,7 +1980,7 @@ function renderSelfOnboardingCard() {
   elements.personalProfileDisplay.innerHTML = `
     <div class="personal-profile-card tracker-onboarding-card animate-fade">
       <div class="tracker-onboarding-header">
-        <div class="tracker-onboarding-badge">PFIG Well Being</div>
+        <div class="tracker-onboarding-badge">PFIG My Health</div>
         <h3>สร้างสมุดบันทึกสุขภาพส่วนตัวของคุณ</h3>
         <p>กรอกข้อมูลพื้นฐานครั้งแรกเพื่อเริ่มบันทึกน้ำหนักและองค์ประกอบร่างกายของคุณตามรอบที่สะดวก</p>
       </div>
@@ -3334,28 +2244,6 @@ window.closeCheckinModal = function() {
   if (modal) modal.classList.remove('active');
 };
 
-window.openCelebrationModal = function(feedback) {
-  const modal = document.getElementById('celebration-modal');
-  if (!modal || !feedback) return;
-  const titleEl = document.getElementById('celebration-title');
-  const msgEl = document.getElementById('celebration-message');
-  const chipsEl = document.getElementById('celebration-highlights');
-
-  if (titleEl) titleEl.textContent = feedback.title;
-  if (msgEl) msgEl.textContent = feedback.message;
-  if (chipsEl) {
-    chipsEl.innerHTML = (feedback.highlights || [])
-      .map(h => `<span class="tracker-celebration-chip">${h}</span>`)
-      .join('');
-  }
-  modal.classList.add('active');
-};
-
-window.closeCelebrationModal = function() {
-  const modal = document.getElementById('celebration-modal');
-  if (modal) modal.classList.remove('active');
-};
-
 window.handleSaveCheckin = async function() {
   const empIndex = employees.findIndex(e => e.id === currentProfileEmpId);
   if (empIndex === -1) return;
@@ -3380,7 +2268,7 @@ window.handleSaveCheckin = async function() {
   }
 
   try {
-    const { employee: updatedEmp, savedLog, previousLog } = tracker.addOrUpdateHealthLog(emp, {
+    const { employee: updatedEmp } = tracker.addOrUpdateHealthLog(emp, {
       id: logId || undefined,
       date,
       weight,
@@ -3403,8 +2291,7 @@ window.handleSaveCheckin = async function() {
     window.closeCheckinModal();
     showPersonalProfile(emp.id);
 
-    const feedback = tracker.generateCelebrationFeedback(updatedEmp, savedLog, previousLog);
-    window.openCelebrationModal(feedback);
+    showToast('บันทึกข้อมูลร่างกายเรียบร้อยแล้ว', 'success');
   } catch (err) {
     console.error(err);
     showToast(err.message || 'ไม่สามารถบันทึกผลวัดได้', 'error');
@@ -3532,7 +2419,7 @@ function renderTrendChartSvg(logs, metricKey, rangeKey) {
   let filtered = (logs || []).filter(item => Number.isFinite(Number(item[metricKey])) && Number(item[metricKey]) > 0);
   if (rangeKey === '30d' || rangeKey === '90d') {
     const maxDays = rangeKey === '30d' ? 30 : 90;
-    const latestDateStr = filtered.length > 0 ? filtered[filtered.length - 1].date : new Date().toISOString().slice(0, 10);
+    const latestDateStr = logs?.at(-1)?.date;
     const latestMs = Date.parse(latestDateStr) || Date.now();
     filtered = filtered.filter(item => {
       const itemMs = Date.parse(item.date);
@@ -3543,8 +2430,7 @@ function renderTrendChartSvg(logs, metricKey, rangeKey) {
   if (filtered.length === 0) {
     return `
       <div class="tracker-chart-empty">
-        <span>📉</span>
-        <p>ยังไม่มีข้อมูล <strong>${cfg.label}</strong> ในช่วงเวลานี้ ลองกด "+ บันทึกข้อมูลร่างกาย" เพื่อดูกราฟแนวโน้มได้เลย!</p>
+        <p>ยังไม่มีข้อมูล <strong>${cfg.label}</strong> ในช่วงเวลานี้</p>
       </div>
     `;
   }
@@ -3555,23 +2441,26 @@ function renderTrendChartSvg(logs, metricKey, rangeKey) {
   const pad = Math.max(1, (maxVal - minVal) * 0.25);
   const yMin = Math.max(0, minVal - pad);
   const yMax = maxVal + pad;
-  const width = 680;
-  const height = 220;
-  const padLeft = 48;
-  const padRight = 32;
-  const padTop = 28;
+  const width = 560;
+  const height = 216;
+  const padLeft = 53;
+  const padRight = 31;
+  const padTop = 27;
   const padBottom = 38;
   const innerW = width - padLeft - padRight;
   const innerH = height - padTop - padBottom;
 
-  const points = filtered.map((item, idx) => {
-    const x = filtered.length === 1
-      ? padLeft + innerW / 2
-      : padLeft + (idx / (filtered.length - 1)) * innerW;
+  const firstDate = Date.parse(filtered[0].date);
+  const timeSpan = Date.parse(filtered.at(-1).date) - firstDate;
+  const points = filtered.map(item => {
+    const ratio = timeSpan > 0 ? (Date.parse(item.date) - firstDate) / timeSpan : 0.5;
+    const x = padLeft + ratio * innerW;
     const val = Number(item[metricKey]);
     const yRatio = yMax === yMin ? 0.5 : (val - yMin) / (yMax - yMin);
     const y = padTop + innerH - yRatio * innerH;
-    return { x: parseFloat(x.toFixed(1)), y: parseFloat(y.toFixed(1)), val, date: item.date, label: item.label };
+    const legacy = /^m([1-4])$/.exec(item.legacyRound);
+    const dateLabel = legacy ? `รอบ ${legacy[1]}` : /^\d{4}-\d{2}-\d{2}$/.test(item.date) ? item.date.slice(5) : '';
+    return { x: Number(x.toFixed(1)), y: Number(y.toFixed(1)), val, dateLabel };
   });
 
   const polylinePoints = points.map(p => `${p.x},${p.y}`).join(' ');
@@ -3582,18 +2471,20 @@ function renderTrendChartSvg(logs, metricKey, rangeKey) {
     const labelVal = (yMin + r * (yMax - yMin)).toFixed(1);
     return `
       <line x1="${padLeft}" y1="${y}" x2="${width - padRight}" y2="${y}" stroke="var(--border-color)" stroke-dasharray="4 4" />
-      <text x="${padLeft - 8}" y="${Number(y) + 4}" text-anchor="end" fill="var(--text-muted)" font-size="11">${labelVal}</text>
+      <text x="${padLeft - 8}" y="${Number(y) + 4}" text-anchor="end" fill="var(--text-muted)" font-size="14">${labelVal}</text>
     `;
   }).join('');
 
+  let lastLabelX = -Infinity;
   const dotsHtml = points.map((p, idx) => {
-    const showDate = filtered.length <= 8 || idx === 0 || idx === filtered.length - 1 || idx % Math.ceil(filtered.length / 6) === 0;
-    const shortDate = String(p.date || '').slice(5);
+    const isLast = idx === points.length - 1;
+    const showLabel = isLast || (p.x - lastLabelX >= 82 && points.at(-1).x - p.x >= 82);
+    if (showLabel) lastLabelX = p.x;
     return `
       <g class="tracker-chart-point">
-        <circle cx="${p.x}" cy="${p.y}" r="5" fill="${cfg.color}" stroke="var(--bg-card)" stroke-width="2" />
-        <text x="${p.x}" y="${p.y - 10}" text-anchor="middle" fill="var(--text-main)" font-size="11" font-weight="600">${p.val}</text>
-        ${showDate ? `<text x="${p.x}" y="${height - 10}" text-anchor="middle" fill="var(--text-muted)" font-size="10">${shortDate}</text>` : ''}
+        <circle cx="${p.x}" cy="${p.y}" r="${isLast ? 5 : 3.5}" fill="${cfg.color}" stroke="var(--bg-modal)" stroke-width="1.5"><title>${p.dateLabel}: ${p.val} ${cfg.unit}</title></circle>
+        ${isLast ? `<text x="${p.x - 6}" y="${p.y - 10}" text-anchor="end" fill="var(--text-main)" font-size="15" font-weight="600">${p.val}</text>` : ''}
+        ${showLabel ? `<text x="${p.x}" y="${height - 10}" text-anchor="middle" fill="var(--text-muted)" font-size="14">${p.dateLabel}</text>` : ''}
       </g>
     `;
   }).join('');
@@ -3601,14 +2492,8 @@ function renderTrendChartSvg(logs, metricKey, rangeKey) {
   return `
     <div class="tracker-chart-svg-wrap">
       <svg viewBox="0 0 ${width} ${height}" width="100%" height="220" role="img" aria-label="กราฟแนวโน้ม ${cfg.label}">
-        <defs>
-          <linearGradient id="trendGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="${cfg.color}" stop-opacity="0.32" />
-            <stop offset="100%" stop-color="${cfg.color}" stop-opacity="0.0" />
-          </linearGradient>
-        </defs>
         ${gridLines}
-        ${points.length > 1 ? `<polygon points="${areaPoints}" fill="url(#trendGrad)" />` : ''}
+        ${points.length > 1 ? `<polygon points="${areaPoints}" fill="${cfg.color}" fill-opacity="0.07" />` : ''}
         ${points.length > 1 ? `<polyline fill="none" stroke="${cfg.color}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="${polylinePoints}" />` : ''}
         ${dotsHtml}
       </svg>
@@ -3670,31 +2555,24 @@ function showPersonalProfile(empId, selectedGender = null) {
     return { text: 'กล้ามเนื้อสูง/ฟิต', color: 'var(--secondary-light)' };
   };
 
-  const stats = tracker
-    ? tracker.calculateStreakAndStats(emp)
-    : { totalLogs: 0, streakCount: 0, logsThisMonth: 0, baselineLog: null, latestLog: null, previousLog: null, latestVsBaseline: {}, latestVsPrevious: {} };
   const goalProgress = tracker ? tracker.calculateGoalProgress(emp) : { hasGoals: false, items: [] };
-  const badges = tracker ? tracker.evaluateBadges(emp) : [];
-  const unlockedBadgesCount = badges.filter(b => b.unlocked).length;
-  const pulse = wellbeingCommunityPulse || (tracker ? tracker.buildCommunityPulse(employees) : null);
-
-  const latestLog = stats.latestLog;
-  const baselineLog = stats.baselineLog;
   const logs = emp.months?.logs || [];
+  const latestLog = logs.at(-1);
+  const previousLog = logs.at(-2);
+  const baselineLog = logs[0];
+  const escape = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
-  // Format diff pill
-  const formatDelta = (diffVal, unit, positiveIsGood = false) => {
-    if (diffVal === null || diffVal === undefined || isNaN(diffVal)) {
-      return `<span style="color: var(--text-muted); font-size: 0.85rem;">รอเปรียบเทียบ</span>`;
-    }
-    if (diffVal === 0) {
-      return `<span style="color: var(--text-main); font-weight: 600;">คงที่ (0 ${unit})</span>`;
-    }
-    const isGood = positiveIsGood ? diffVal > 0 : diffVal < 0;
-    const sign = diffVal > 0 ? '+' : '';
-    const color = isGood ? 'var(--success)' : 'var(--warning)';
-    return `<span style="color: ${color}; font-weight: 700;">${sign}${diffVal} ${unit}</span>`;
-  };
+  const snapshotHtml = Object.entries(trendMetricConfigs).map(([key, metric]) => {
+    const value = latestLog?.[key];
+    const previous = previousLog?.[key];
+    const delta = Number.isFinite(value) && Number.isFinite(previous) ? Number((value - previous).toFixed(2)) : null;
+    const deltaUnit = metric.unit === '%' ? 'จุด' : metric.unit;
+    return `<div class="health-snapshot-item">
+      <dt><span class="health-metric-dot" style="background: ${metric.color}"></span>${metric.label}</dt>
+      <dd class="health-snapshot-value">${Number.isFinite(value) ? `${value}${metric.unit ? ` <small>${metric.unit}</small>` : ''}` : '&ndash;'}</dd>
+      <dd class="health-snapshot-delta">${delta === null ? (Number.isFinite(value) ? 'ยังไม่มีค่าครั้งก่อน' : 'ไม่ได้บันทึก') : delta === 0 ? 'ไม่เปลี่ยนจากครั้งก่อน' : `${delta > 0 ? '+' : ''}${delta}${deltaUnit ? ` ${deltaUnit}` : ''} จากครั้งก่อน`}</dd>
+    </div>`;
+  }).join('');
 
   // Healthy Weight Range Visualizer
   const heightM = parseFloat(emp.height) / 100;
@@ -3712,19 +2590,6 @@ function showPersonalProfile(empId, selectedGender = null) {
   const currentPct = Math.min(100, Math.max(0, ((latestWeight - leftLimit) / rangeWidth) * 100));
   const currentPinEdgeClass = currentPct <= 15 ? 'is-edge-left' : currentPct >= 85 ? 'is-edge-right' : '';
 
-  let weightAdvice = 'กดปุ่ม "บันทึกข้อมูลร่างกาย" เพื่อดูคำแนะนำตามเกณฑ์ส่วนสูงของคุณ';
-  if (latestLog && latestLog.bmi) {
-    if (latestLog.bmi < 18.5) {
-      const neededGain = parseFloat((minWeight - latestWeight).toFixed(1));
-      weightAdvice = `น้ำหนักปัจจุบันต่ำกว่าเกณฑ์ แนะนำให้เพิ่มมวลกล้ามเนื้อและน้ำหนักอีกประมาณ <strong>${neededGain} kg</strong> เพื่อเข้าสู่ช่วงน้ำหนักเหมาะสม (${minWeight} - ${maxWeight} kg)`;
-    } else if (latestLog.bmi > 22.9) {
-      const neededLoss = parseFloat((latestWeight - maxWeight).toFixed(1));
-      weightAdvice = `ลดลงอีกประมาณ <strong>${neededLoss} kg</strong> เพื่อเข้าสู่ช่วงน้ำหนักเหมาะสม (${minWeight} - ${maxWeight} kg)`;
-    } else {
-      weightAdvice = `น้ำหนักปัจจุบัน (${latestWeight} kg) อยู่ในเกณฑ์สมส่วนแล้ว แนะนำให้รักษามวลกล้ามเนื้อและความสม่ำเสมอต่อไป`;
-    }
-  }
-
   // Render Personal Goals List
   const goalsListHtml = goalProgress.hasGoals
     ? goalProgress.items.map(g => `
@@ -3740,39 +2605,10 @@ function showPersonalProfile(empId, selectedGender = null) {
       `).join('')
     : `
       <div class="tracker-goal-empty">
-        <p>ยังไม่ได้กำหนดเป้าหมายส่วนตัว สามารถตั้งเป้าน้ำหนัก อัตราไขมัน หรืออายุร่างกายเพื่อดูความคืบหน้าได้</p>
+        <p>ยังไม่มีเป้าหมาย</p>
         ${canEditOwn ? `<button type="button" class="btn btn-secondary btn-sm" onclick="openGoalModal()">ตั้งเป้าหมายส่วนตัว</button>` : ''}
       </div>
     `;
-
-  // Render Badges Grid
-  const badgesHtml = badges.map(b => `
-    <div class="tracker-badge-card ${b.unlocked ? 'unlocked' : 'locked'}">
-      <div class="tracker-badge-icon">${b.icon}</div>
-      <div class="tracker-badge-info">
-        <div class="tracker-badge-title">${b.title}</div>
-        <div class="tracker-badge-desc">${b.desc}</div>
-      </div>
-      <div class="tracker-badge-pill">${b.unlocked ? 'สำเร็จแล้ว' : 'ยังไม่ปลดล็อก'}</div>
-    </div>
-  `).join('');
-
-  // Render Community Pulse
-  const leadersHtml = pulse && Array.isArray(pulse.consistencyLeaders) && pulse.consistencyLeaders.length > 0
-    ? pulse.consistencyLeaders.map((leader, idx) => `
-        <div class="tracker-community-leader">
-          <span class="tracker-leader-rank" style="font-weight: 600; color: var(--text-muted); min-width: 24px;">#${idx + 1}</span>
-          <div class="tracker-leader-meta">
-            <strong>${leader.name}</strong>
-            <span>${leader.department}</span>
-          </div>
-          <div class="tracker-leader-tags">
-            <span class="tracker-streak-tag">ต่อเนื่อง ${leader.streakCount} ครั้ง</span>
-            <span class="tracker-badge-tag">${leader.unlockedBadges} เหรียญ</span>
-          </div>
-        </div>
-      `).join('')
-    : `<div style="color: var(--text-muted); font-size: 0.85rem;">บันทึกข้อมูลครบ 3 ครั้งขึ้นไปเพื่อแสดงรายชื่อผู้มีความสม่ำเสมอ</div>`;
 
   // Render Timeline History Cards (Newest first)
   const reversedLogs = [...logs].reverse();
@@ -3784,7 +2620,7 @@ function showPersonalProfile(empId, selectedGender = null) {
           ? parseFloat((logItem.weight - prevItem.weight).toFixed(1))
           : null;
         const wDeltaBadge = wDelta !== null
-          ? `<span class="tracker-log-delta ${wDelta < 0 ? 'good' : wDelta > 0 ? 'warn' : 'neutral'}">${wDelta > 0 ? `+${wDelta}` : wDelta} kg</span>`
+          ? `<span class="tracker-log-delta neutral">${wDelta > 0 ? `+${wDelta}` : wDelta} kg</span>`
           : `<span class="tracker-log-delta neutral">ค่าเริ่มต้น</span>`;
 
         const bmiStatus = logItem.bmi ? getBmiStatus(logItem.bmi) : { text: '', color: '' };
@@ -3795,14 +2631,14 @@ function showPersonalProfile(empId, selectedGender = null) {
           <div class="tracker-timeline-card">
             <div class="tracker-timeline-top">
               <div class="tracker-timeline-date-group">
-                <span class="tracker-timeline-date">${logItem.date}</span>
-                ${logItem.label ? `<span class="tracker-timeline-label">${logItem.label}</span>` : ''}
+                <span class="tracker-timeline-date">${logItem.legacyRound ? 'บันทึกจากกิจกรรมเดิม' : escape(logItem.date)}</span>
+                ${logItem.label ? `<span class="tracker-timeline-label">${escape(logItem.label)}</span>` : ''}
                 ${wDeltaBadge}
               </div>
               ${canEditOwn ? `
                 <div class="tracker-timeline-actions">
-                  <button type="button" class="btn btn-secondary btn-sm" onclick="openCheckinModal('${logItem.id}')">แก้ไข</button>
-                  <button type="button" class="btn btn-secondary btn-sm" onclick="handleDeleteLog('${logItem.id}')">ลบ</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-log-id="${escape(logItem.id)}" onclick="openCheckinModal(this.dataset.logId)">แก้ไข</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-log-id="${escape(logItem.id)}" onclick="handleDeleteLog(this.dataset.logId)">ลบ</button>
                 </div>
               ` : ''}
             </div>
@@ -3841,21 +2677,19 @@ function showPersonalProfile(empId, selectedGender = null) {
                 </div>
               ` : ''}
             </div>
-            ${logItem.note ? `<div class="tracker-timeline-note">${logItem.note}</div>` : ''}
-            ${logItem.photo ? `<div class="tracker-timeline-photo"><img src="${logItem.photo}" alt="รูปความคืบหน้า ${logItem.date}"></div>` : ''}
+            ${logItem.note ? `<div class="tracker-timeline-note">${escape(logItem.note)}</div>` : ''}
+            ${logItem.photo ? `<div class="tracker-timeline-photo"><img src="${escape(logItem.photo)}" alt="รูปประกอบบันทึก" loading="lazy"></div>` : ''}
           </div>
         `;
       }).join('')
     : `
-      <div class="empty-state" style="padding: 2rem;">
-        <p>ยังไม่มีประวัติการบันทึก กดปุ่ม <strong>"บันทึกข้อมูลร่างกาย"</strong> ด้านบนเพื่อเริ่มบันทึกครั้งแรก</p>
+      <div class="empty-state">
+        <p>ยังไม่มีประวัติการบันทึก</p>
       </div>
     `;
 
   const trendChartSvg = renderTrendChartSvg(logs, currentTrendMetric, currentTrendRange);
   const avatarInitials = String(emp.name || 'P').trim().slice(0, 2).toUpperCase();
-  const isMobileViewport = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 640px)').matches;
-  const collapsibleOpen = isMobileViewport ? '' : 'open';
 
   const isAdmin = Boolean(wellbeingSession?.identity?.canEdit);
   const signedInOid = String(wellbeingSession?.identity?.oid || '').trim().toLowerCase();
@@ -3867,132 +2701,49 @@ function showPersonalProfile(empId, selectedGender = null) {
     <div class="admin-proxy-banner">
       <div class="admin-proxy-info">
         <span class="admin-proxy-tag">โหมดผู้ดูแลระบบ</span>
-        <span class="admin-proxy-text">คุณกำลังดูและบันทึกข้อมูลแทน: <strong>${emp.name}</strong> (${emp.department || 'ไม่ระบุ'})</span>
+        <span class="admin-proxy-text">คุณกำลังดูและบันทึกข้อมูลแทน: <strong>${escape(emp.name)}</strong> (${escape(emp.department || 'ไม่ระบุ')})</span>
       </div>
       <div class="admin-proxy-actions">
-        <button type="button" class="btn btn-secondary btn-sm" onclick="switchToAdminView()">⬅ กลับหน้าแอดมิน</button>
-        <button type="button" class="btn btn-primary btn-sm" onclick="openCheckinModal()">+ บันทึกข้อมูลใหม่แทน</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="switchToAdminView()">กลับทะเบียนพนักงาน</button>
       </div>
     </div>
   ` : '';
 
   elements.personalProfileDisplay.innerHTML = `
-    <div class="personal-profile-card">
+    <div class="health-dashboard">
       ${adminProxyBannerHtml}
-      <!-- Profile Info Header + Quick Actions -->
-      <div class="personal-profile-header">
-        <div class="personal-profile-title-group">
-          <div class="personal-avatar">${avatarInitials}</div>
-          <div class="personal-name">
-            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem;">
-              <h3>${emp.name}</h3>
-              <span class="tracker-streak-banner"><span class="tracker-streak-dot"></span>ต่อเนื่อง ${stats.streakCount} ครั้ง • สะสม ${stats.totalLogs} บันทึก</span>
-            </div>
-            <div class="personal-meta-info" style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.45rem;">
-              <span class="personal-meta-badge personal-meta-badge-dept">แผนก ${emp.department}</span>
-              <span class="personal-meta-badge">อายุ ${emp.age} ปี</span>
-              <span class="personal-meta-badge">ส่วนสูง ${emp.height} ซม.</span>
-              <span class="personal-meta-badge" style="background: var(--bg-item); border: 1px solid var(--border-item); display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.2rem 0.6rem; border-radius: 20px;">
-                เพศ
-                <button onclick="setProfileGender('male')" style="background: ${gender === 'male' ? 'var(--primary)' : 'var(--bg-btn-secondary)'}; border: 1px solid ${gender === 'male' ? 'var(--primary-light)' : 'var(--border-color)'}; color: ${gender === 'male' ? '#fff' : 'var(--text-muted)'}; padding: 1px 8px; border-radius: 4px; font-size: 0.72rem; cursor: pointer; font-weight: ${gender === 'male' ? '600' : 'normal'};">ชาย</button>
-                <button onclick="setProfileGender('female')" style="background: ${gender === 'female' ? 'var(--pink-female)' : 'var(--bg-btn-secondary)'}; border: 1px solid ${gender === 'female' ? 'var(--pink-female)' : 'var(--border-color)'}; color: ${gender === 'female' ? '#fff' : 'var(--text-muted)'}; padding: 1px 8px; border-radius: 4px; font-size: 0.72rem; cursor: pointer; font-weight: ${gender === 'female' ? '600' : 'normal'};">หญิง</button>
-              </span>
-            </div>
+      <div class="health-dashboard-heading">
+        <div class="health-profile">
+          <span class="personal-avatar" aria-hidden="true">${escape(avatarInitials)}</span>
+          <div>
+            <h2>${isProxyMode ? 'สุขภาพพนักงาน' : 'สุขภาพของฉัน'}</h2>
+            <p class="health-profile-name">${escape(emp.name)}</p>
+            <p class="health-profile-meta">${[emp.department, emp.age ? `อายุ ${emp.age} ปี` : '', emp.height ? `ส่วนสูง ${emp.height} ซม.` : ''].filter(Boolean).map(escape).join(' · ')}</p>
           </div>
         </div>
         ${canEditOwn ? `
-          <div class="tracker-header-cta">
-            <button type="button" class="btn btn-secondary" onclick="openGoalModal()">ตั้งเป้าหมาย</button>
-            <button type="button" class="btn btn-primary" onclick="openCheckinModal()">+ บันทึกข้อมูลร่างกาย</button>
-          </div>
+          <button type="button" class="btn btn-primary health-checkin-action" onclick="openCheckinModal()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            บันทึกข้อมูลร่างกาย
+          </button>
         ` : ''}
       </div>
 
-      <!-- Latest Snapshot & Deltas Summary -->
-      <div class="personal-stats-grid" style="margin-bottom: 1.75rem;">
-        <div class="personal-stat-card">
-          <div class="personal-stat-details">
-            <span class="personal-stat-label">น้ำหนักล่าสุด</span>
-            <span class="personal-stat-value">${latestLog?.weight != null ? `${latestLog.weight} kg` : '-'}</span>
-            <div style="font-size: 0.78rem;">${formatDelta(stats.latestVsBaseline?.weightDiff, 'kg', false)} เทียบเริ่มต้น</div>
-          </div>
+      <section class="health-snapshot" aria-labelledby="health-snapshot-title">
+        <div class="health-section-heading">
+          <h3 id="health-snapshot-title">ค่าที่วัดล่าสุด</h3>
+          <span>${latestLog ? (latestLog.legacyRound ? 'บันทึกจากกิจกรรมเดิม' : `บันทึกเมื่อ ${escape(latestLog.date)}`) : 'ยังไม่มีบันทึก'}</span>
         </div>
-        <div class="personal-stat-card">
-          <div class="personal-stat-details">
-            <span class="personal-stat-label">อายุร่างกายล่าสุด</span>
-            <span class="personal-stat-value">${latestLog?.bodyage != null ? `${latestLog.bodyage} ปี` : '-'}</span>
-            <div style="font-size: 0.78rem;">${formatDelta(stats.latestVsBaseline?.bodyageDiff, 'ปี', false)} เทียบเริ่มต้น</div>
-          </div>
-        </div>
-        <div class="personal-stat-card">
-          <div class="personal-stat-details">
-            <span class="personal-stat-label">ดัชนีมวลกาย (BMI)</span>
-            <span class="personal-stat-value">${latestLog?.bmi != null ? latestLog.bmi : '-'}</span>
-            <div style="font-size: 0.78rem;">${formatDelta(stats.latestVsBaseline?.bmiDiff, '', false)} เทียบเริ่มต้น</div>
-          </div>
-        </div>
-        <div class="personal-stat-card">
-          <div class="personal-stat-details">
-            <span class="personal-stat-label">มวลกล้ามเนื้อ</span>
-            <span class="personal-stat-value">${latestLog?.muscle != null ? `${latestLog.muscle}%` : '-'}</span>
-            <div style="font-size: 0.78rem;">${formatDelta(stats.latestVsBaseline?.muscleDiff, '%', true)} เทียบเริ่มต้น</div>
-          </div>
-        </div>
-        <div class="personal-stat-card">
-          <div class="personal-stat-details">
-            <span class="personal-stat-label">อัตราไขมัน</span>
-            <span class="personal-stat-value">${latestLog?.fat != null ? `${latestLog.fat}%` : '-'}</span>
-            <div style="font-size: 0.78rem;">${formatDelta(stats.latestVsBaseline?.fatDiff, '%', false)} เทียบเริ่มต้น</div>
-          </div>
-        </div>
-      </div>
+        <dl class="health-snapshot-grid">${snapshotHtml}</dl>
+      </section>
 
-      <!-- Goals & Healthy Weight Range Visualizer -->
-      <div class="personal-insights-container">
-        <div class="personal-insight-card tracker-goals-card">
-          <div class="personal-insight-title">
-            <div class="personal-insight-title-main">
-              เป้าหมายสุขภาพส่วนตัว
-            </div>
-            ${canEditOwn ? `<button type="button" class="btn btn-secondary btn-sm" onclick="openGoalModal()">แก้ไขเป้าหมาย</button>` : ''}
-          </div>
-          <div class="tracker-goals-list">
-            ${goalsListHtml}
-          </div>
-        </div>
-
-        <div class="personal-insight-card">
-          <div class="personal-insight-title">
-            ช่วงน้ำหนักที่เหมาะสมสำหรับส่วนสูง ${emp.height} ซม.
-          </div>
-          <div class="weight-range-visualizer">
-            <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.5rem; display: flex; justify-content: space-between;">
-              <span>เกณฑ์สมส่วน (BMI 18.5 - 22.9): <strong>${minWeight} - ${maxWeight} kg</strong></span>
-            </div>
-            <div class="weight-range-bar-wrapper">
-              <div class="weight-range-bar"></div>
-              <div class="weight-range-fill" style="left: ${healthyStartPct}%; width: ${healthyWidthPct}%;"></div>
-              <div class="weight-range-target-marker" style="left: ${targetPct}%;"></div>
-              <div class="weight-range-pin ${currentPinEdgeClass}" style="left: ${currentPct}%;"></div>
-              <div class="weight-range-scale-label" style="left: 0%;">${leftLimit}</div>
-              <div class="weight-range-scale-label" style="left: ${healthyStartPct}%; color: var(--success); font-weight: 600;">${minWeight}</div>
-              <div class="weight-range-scale-label" style="left: ${healthyEndPct}%; color: var(--success); font-weight: 600;">${maxWeight}</div>
-              <div class="weight-range-scale-label" style="left: 100%; text-align: right; transform: translateX(-100%);">${rightLimit}</div>
-            </div>
-            <div style="background: var(--bg-item); border: 1px solid var(--border-item); border-radius: 8px; padding: 0.75rem; font-size: 0.78rem; line-height: 1.45; color: var(--text-muted);">
-              <strong>คำแนะนำ:</strong> ${weightAdvice}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Interactive SVG Trend Chart -->
-      <div class="personal-insight-card tracker-trend-card" style="margin-bottom: 1.75rem;">
+      <div class="health-dashboard-workspace">
+      <section class="tracker-trend-card health-dashboard-section" aria-labelledby="health-trend-title">
         <div class="tracker-trend-header">
           <div>
-            <h4 style="font-size: 1rem; font-weight: 600; color: var(--text-main);">
+            <h3 id="health-trend-title">
               กราฟแนวโน้มพัฒนาการร่างกาย
-            </h4>
+            </h3>
           </div>
           <div class="tracker-trend-controls">
             <div class="tracker-metric-group" role="group" aria-label="ตัวชี้วัดในกราฟ">
@@ -4004,63 +2755,60 @@ function showPersonalProfile(empId, selectedGender = null) {
           </div>
         </div>
         ${trendChartSvg}
-      </div>
+      </section>
+      <aside class="health-dashboard-side" aria-label="เป้าหมายและช่วงอ้างอิง">
+        <section class="health-dashboard-section tracker-goals-card" aria-labelledby="health-goals-title">
+          <div class="personal-insight-title">
+            <h3 id="health-goals-title">เป้าหมายของฉัน</h3>
+            ${canEditOwn && goalProgress.hasGoals ? `<button type="button" class="btn btn-secondary btn-sm" onclick="openGoalModal()">แก้ไข</button>` : ''}
+          </div>
+          <div class="tracker-goals-list">
+            ${goalsListHtml}
+          </div>
+        </section>
 
-      <!-- Badges & Community Pulse Row -->
-      <div class="personal-insights-container" style="margin-bottom: 1.75rem;">
-        <details class="personal-insight-card collapsible-card" ${collapsibleOpen}>
-          <summary class="personal-insight-title">
-            <div class="personal-insight-title-main">
-              เหรียญตราความสำเร็จ (${unlockedBadgesCount}/${badges.length})
+        <details class="health-dashboard-section health-weight-reference">
+          <summary>ช่วงน้ำหนักอ้างอิง</summary>
+          <div class="weight-range-visualizer">
+            <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.5rem; display: flex; justify-content: space-between;">
+              <span>เกณฑ์สมส่วน (BMI 18.5 - 22.9): <strong>${minWeight} - ${maxWeight} kg</strong></span>
             </div>
-          </summary>
-          <div class="tracker-badges-grid">
-            ${badgesHtml}
+            <div class="weight-range-bar-wrapper">
+              <div class="weight-range-bar"></div>
+              <div class="weight-range-fill" style="left: ${healthyStartPct}%; width: ${healthyWidthPct}%;"></div>
+              <div class="weight-range-target-marker" style="left: ${targetPct}%;"></div>
+              ${latestWeight > 0 ? `<div class="weight-range-pin ${currentPinEdgeClass}" style="left: ${currentPct}%;"></div>` : ''}
+              <div class="weight-range-scale-label" style="left: 0%;">${leftLimit}</div>
+              <div class="weight-range-scale-label" style="left: ${healthyStartPct}%; color: var(--success); font-weight: 600;">${minWeight}</div>
+              <div class="weight-range-scale-label" style="left: ${healthyEndPct}%; color: var(--success); font-weight: 600;">${maxWeight}</div>
+              <div class="weight-range-scale-label" style="left: 100%; text-align: right; transform: translateX(-100%);">${rightLimit}</div>
+            </div>
+            <div style="background: var(--bg-item); border: 1px solid var(--border-item); border-radius: 8px; padding: 0.75rem; font-size: 0.78rem; line-height: 1.45; color: var(--text-muted);">
+              <strong>ส่วนสูง ${escape(emp.height)} ซม.</strong> · คำนวณจากช่วง BMI 18.5–22.9
+            </div>
           </div>
         </details>
-
-        <details class="personal-insight-card tracker-community-card collapsible-card" ${collapsibleOpen}>
-          <summary class="personal-insight-title">
-            <div class="personal-insight-title-main">
-              บอร์ดชุมชนคนรักสุขภาพชาว PFIG
+        ${canEditOwn ? `
+          <details class="health-dashboard-section health-profile-settings">
+            <summary>ตั้งค่าโปรไฟล์</summary>
+            <div class="tracker-metric-group" role="group" aria-label="เพศ">
+              ${Object.entries({ male: 'ชาย', female: 'หญิง' }).map(([key, label]) => `<button type="button" class="tracker-pill ${gender === key ? 'active' : ''}" aria-pressed="${gender === key}" onclick="setProfileGender('${key}')">${label}</button>`).join('')}
             </div>
-          </summary>
-          <div class="tracker-community-stats">
-            <div class="tracker-comm-stat">
-              <span class="comm-val">${pulse ? pulse.totalTrackedEmployees : employees.length}</span>
-              <span class="comm-lbl">ผู้ร่วมบันทึก</span>
-            </div>
-            <div class="tracker-comm-stat">
-              <span class="comm-val">${pulse ? pulse.activeThisMonth : stats.logsThisMonth}</span>
-              <span class="comm-lbl">อัปเดตเดือนนี้</span>
-            </div>
-            <div class="tracker-comm-stat">
-              <span class="comm-val">${pulse ? pulse.totalLogsCompanyWide : stats.totalLogs}</span>
-              <span class="comm-lbl">บันทึกสะสมรวม</span>
-            </div>
-          </div>
-          <div style="font-size: 0.82rem; font-weight: 600; margin: 0.85rem 0 0.5rem; color: var(--text-muted);">
-            ผู้ที่บันทึกสม่ำเสมอสูงสุด
-          </div>
-          <div class="tracker-community-leaders">
-            ${leadersHtml}
-          </div>
-        </details>
+          </details>
+        ` : ''}
+      </aside>
       </div>
 
-      <!-- Chronological History Timeline -->
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
-        <h4 style="font-size: 1rem; font-weight: 600; color: var(--text-main); margin: 0;">
-          ประวัติการบันทึกข้อมูลร่างกาย (${logs.length} ครั้ง)
-        </h4>
-        ${canEditOwn ? `<button type="button" class="btn btn-primary btn-sm" onclick="openCheckinModal()">+ เพิ่มบันทึกใหม่</button>` : ''}
-      </div>
-      <div class="tracker-timeline-list">
-        ${timelineHtml}
-      </div>
+      <section class="health-history" aria-labelledby="health-history-title">
+        <div class="health-section-heading">
+          <h3 id="health-history-title">ประวัติการบันทึก</h3>
+          <span>${logs.length} ครั้ง</span>
+        </div>
+        <div class="tracker-timeline-list">${timelineHtml}</div>
+      </section>
 
       <!-- Health Reference Standards Guide -->
-      <details class="personal-reference-guide collapsible-card animate-fade" ${collapsibleOpen} style="margin-top: 2rem; border-top: 1px solid var(--border-color); padding-top: 1.25rem;">
+      <details class="personal-reference-guide collapsible-card health-reference-guide">
         <summary class="collapsible-summary">
           ตารางเกณฑ์มาตรฐานสุขภาพสำหรับอ้างอิง
         </summary>
@@ -4134,7 +2882,6 @@ function showPersonalProfile(empId, selectedGender = null) {
 
     ${canEditOwn ? `
       <div class="tracker-mobile-bar">
-        <button type="button" class="btn btn-secondary" onclick="openGoalModal()">ตั้งเป้าหมาย</button>
         <button type="button" class="btn btn-primary" onclick="openCheckinModal()">+ บันทึกข้อมูลร่างกาย</button>
       </div>
     ` : ''}
